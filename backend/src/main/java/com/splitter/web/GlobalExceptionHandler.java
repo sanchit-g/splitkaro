@@ -1,7 +1,6 @@
 package com.splitter.web;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -14,9 +13,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * domain exceptions get their own handlers as features are added.
  */
 @RestControllerAdvice
+@Slf4j
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception ex) {
