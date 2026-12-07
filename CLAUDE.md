@@ -1,0 +1,74 @@
+# Splitter
+
+Splitwise-style expense-splitting app. Spring Boot backend + React frontend, MySQL.
+
+## Commands
+
+```bash
+docker compose up -d                       # MySQL 8.4 on localhost:3306 (db/user/pass: splitter)
+
+cd backend
+./mvnw spring-boot:run                     # API on :8080, Swagger UI at /swagger-ui.html
+./mvnw test                                # unit + ArchUnit tests (*Test)
+./mvnw verify                              # + integration tests (*IT, Testcontainers MySQL; needs Docker)
+
+cd frontend
+npm run dev                                # :5173, proxies /api /oauth2 /login to :8080
+npm test                                   # Vitest + Testing Library
+npm run lint && npm run build              # oxlint, tsc -b, vite build
+npm run generate:api                       # regenerate src/lib/api/schema.d.ts (backend must be running)
+```
+
+## Module map
+
+```
+backend/src/main/java/com/splitter/
+  domain/                pure Java: value objects, entities, rules (no Spring/JPA/Jackson)
+  application/           use cases (services); transaction boundaries
+  application/port/      interfaces for the outside world (LLM, notifications, FX...)
+  infrastructure/        adapters: persistence, security, external APIs (implement ports)
+  web/                   controllers, DTOs, GlobalExceptionHandler (ProblemDetail)
+backend/src/main/resources/db/migration/   Flyway migrations (V{n}__desc.sql)
+
+frontend/src/
+  app/                   providers (TanStack Query), router
+  pages/                 route-level components
+  features/<name>/       hooks + components for one feature
+  lib/api/               typed openapi-fetch client; schema.d.ts is generated, never hand-edit
+  test/                  Vitest setup
+```
+
+## Design principles (non-negotiable)
+
+Follow best design principles wherever possible and apply SOLID pragmatically:
+
+- **Layering** is enforced by `ArchitectureTest` (ArchUnit). Web → application → domain;
+  infrastructure implements application ports. Domain must not import Spring, JPA, Jackson or vendor SDKs.
+- **SRP:** thin controllers; one reason to change per class (e.g. prompt building ≠ API call ≠ validation).
+- **OCP:** add behaviour by adding classes — strategies collected by Spring into a registry
+  (e.g. `SplitStrategy`), not growing `switch` statements.
+- **LSP:** document interface contracts in Javadoc and enforce them with abstract contract tests
+  every implementation extends (e.g. split shares always sum exactly to the total).
+- **ISP:** small role interfaces (`ExpenseParser`, `ExpenseCategorizer`) — no fat `LlmService`.
+- **DIP:** depend on ports; vendor code (OpenAI SDK for DeepSeek, Google OAuth) lives in infrastructure.
+- Interfaces only where variation is real; no `FooService`/`FooServiceImpl` pairs for single implementations.
+- Constructor injection with `final` fields; no `@Autowired` on fields in main code.
+- Rich domain objects (e.g. `Money`), not getter/setter bags with all logic in services. YAGNI.
+
+## Conventions
+
+- Money: `long` minor units (paise) + currency via a `Money` value object. Never `double`.
+- Schema is owned by Flyway; Hibernate runs with `ddl-auto: validate`. Never edit an applied migration.
+- MySQL: InnoDB, utf8mb4, `BIGINT` amounts, `DATETIME(6)` timestamps.
+- Errors: RFC 7807 `ProblemDetail`; never leak exception messages for unexpected errors.
+- Security: `/api/**` returns 401 (no redirects); CSRF via `XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header.
+- Secrets only via environment variables / `.env` (git-ignored). See `.env.example`.
+- Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
+- Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
+
+## Roadmap
+
+MVP phases: 0 foundation (done) · 1 domain core (Money, split strategies, DebtSimplifier) ·
+2 Google sign-in (oauth2-client, session cookie, users keyed by Google `sub`) · 3 groups & invites ·
+4 expenses · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
+After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
