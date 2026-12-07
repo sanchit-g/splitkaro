@@ -24,6 +24,7 @@ npm run generate:api                       # regenerate src/lib/api/schema.d.ts 
 ```
 backend/src/main/java/com/splitter/
   domain/                pure Java: value objects, entities, rules (no Spring/JPA/Jackson)
+  domain/split/          SplitStrategy + one class per SplitType, picked by SplitCalculator
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
