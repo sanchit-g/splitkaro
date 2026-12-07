@@ -57,7 +57,8 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 ## Conventions
 
-- Money: `long` minor units (paise) + currency via a `Money` value object. Never `double`.
+- Money: the `Money` value object, holding `long` paise. Never `double`, never raw `BigDecimal`.
+  INR only for the MVP; rupees appear at the edges (`ofRupees` / `toRupees`), paise everywhere else.
 - Schema is owned by Flyway; Hibernate runs with `ddl-auto: validate`. Never edit an applied migration.
 - MySQL: InnoDB, utf8mb4, `BIGINT` amounts, `DATETIME(6)` timestamps.
 - Errors: RFC 7807 `ProblemDetail`; never leak exception messages for unexpected errors.

@@ -7,39 +7,30 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
-import java.util.Currency;
+import java.util.Arrays;
 import java.util.List;
 
+import static com.splitter.domain.Money.ofPaise;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MoneyTest {
 
-    private static final Currency INR = Currency.getInstance("INR");
-    private static final Currency USD = Currency.getInstance("USD");
-
-    private static Money paise(long amount) {
-        return Money.of(amount, INR);
-    }
-
     private static long sum(List<Money> parts) {
-        return parts.stream().mapToLong(Money::minorUnits).sum();
+        return parts.stream().mapToLong(Money::paise).sum();
     }
 
     @Nested
     class Creation {
 
         @Test
-        void holdsMinorUnitsAndCurrency() {
-            Money money = Money.of(240050, INR);
-
-            assertThat(money.minorUnits()).isEqualTo(240050);
-            assertThat(money.currency()).isEqualTo(INR);
+        void holdsPaise() {
+            assertThat(ofPaise(240050).paise()).isEqualTo(240050);
         }
 
         @Test
-        void zeroHasNoMinorUnits() {
-            assertThat(Money.zero(INR)).isEqualTo(paise(0));
+        void zeroHasNoPaise() {
+            assertThat(Money.ZERO).isEqualTo(ofPaise(0));
         }
 
         @ParameterizedTest
@@ -50,25 +41,26 @@ class MoneyTest {
                 "-12.34,   -1234",
                 "100,      10000",
         })
-        void parsesMajorUnits(String major, long expectedMinorUnits) {
-            assertThat(Money.ofMajor(major, INR)).isEqualTo(paise(expectedMinorUnits));
+        void parsesRupees(String rupees, long expectedPaise) {
+            assertThat(Money.ofRupees(rupees)).isEqualTo(ofPaise(expectedPaise));
         }
 
         @Test
-        void parsesBigDecimalMajorUnits() {
-            assertThat(Money.ofMajor(new BigDecimal("19.99"), INR)).isEqualTo(paise(1999));
+        void parsesBigDecimalRupees() {
+            assertThat(Money.ofRupees(new BigDecimal("19.99"))).isEqualTo(ofPaise(1999));
         }
 
         @Test
-        void rejectsMorePrecisionThanTheCurrencyHas() {
-            assertThatThrownBy(() -> Money.ofMajor("10.005", INR))
+        void rejectsFractionsOfAPaisa() {
+            assertThatThrownBy(() -> Money.ofRupees("10.005"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("10.005");
         }
 
         @Test
-        void rejectsMissingCurrency() {
-            assertThatThrownBy(() -> Money.of(100, null)).isInstanceOf(NullPointerException.class);
+        void rejectsTextThatIsNotAnAmount() {
+            assertThatThrownBy(() -> Money.ofRupees("twelve"))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -77,37 +69,30 @@ class MoneyTest {
 
         @Test
         void addsAndSubtracts() {
-            assertThat(paise(2500).add(paise(1000))).isEqualTo(paise(3500));
-            assertThat(paise(2500).subtract(paise(1000))).isEqualTo(paise(1500));
-            assertThat(paise(1000).subtract(paise(2500))).isEqualTo(paise(-1500));
+            assertThat(ofPaise(2500).add(ofPaise(1000))).isEqualTo(ofPaise(3500));
+            assertThat(ofPaise(2500).subtract(ofPaise(1000))).isEqualTo(ofPaise(1500));
+            assertThat(ofPaise(1000).subtract(ofPaise(2500))).isEqualTo(ofPaise(-1500));
         }
 
         @Test
         void negatesAndTakesAbsoluteValue() {
-            assertThat(paise(2500).negate()).isEqualTo(paise(-2500));
-            assertThat(paise(-2500).abs()).isEqualTo(paise(2500));
-            assertThat(paise(2500).abs()).isEqualTo(paise(2500));
+            assertThat(ofPaise(2500).negate()).isEqualTo(ofPaise(-2500));
+            assertThat(ofPaise(-2500).abs()).isEqualTo(ofPaise(2500));
+            assertThat(ofPaise(2500).abs()).isEqualTo(ofPaise(2500));
         }
 
         @Test
-        void refusesToMixCurrencies() {
-            Money rupees = paise(100);
-            Money dollars = Money.of(100, USD);
-
-            assertThatThrownBy(() -> rupees.add(dollars))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("INR")
-                    .hasMessageContaining("USD");
-            assertThatThrownBy(() -> rupees.subtract(dollars)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> rupees.compareTo(dollars)).isInstanceOf(IllegalArgumentException.class);
+        void failsLoudlyOnOverflow() {
+            assertThatThrownBy(() -> ofPaise(Long.MAX_VALUE).add(ofPaise(1)))
+                    .isInstanceOf(ArithmeticException.class);
         }
 
         @Test
         void isImmutable() {
-            Money original = paise(2500);
-            original.add(paise(1000));
+            Money original = ofPaise(2500);
+            original.add(ofPaise(1000));
 
-            assertThat(original).isEqualTo(paise(2500));
+            assertThat(original).isEqualTo(ofPaise(2500));
         }
     }
 
@@ -116,25 +101,25 @@ class MoneyTest {
 
         @Test
         void reportsSign() {
-            assertThat(paise(0).isZero()).isTrue();
-            assertThat(paise(1).isZero()).isFalse();
-            assertThat(paise(1).isPositive()).isTrue();
-            assertThat(paise(-1).isNegative()).isTrue();
-            assertThat(paise(0).isPositive()).isFalse();
-            assertThat(paise(0).isNegative()).isFalse();
+            assertThat(ofPaise(0).isZero()).isTrue();
+            assertThat(ofPaise(1).isZero()).isFalse();
+            assertThat(ofPaise(1).isPositive()).isTrue();
+            assertThat(ofPaise(-1).isNegative()).isTrue();
+            assertThat(ofPaise(0).isPositive()).isFalse();
+            assertThat(ofPaise(0).isNegative()).isFalse();
         }
 
         @Test
         void ordersByAmount() {
-            assertThat(paise(100)).isGreaterThan(paise(99));
-            assertThat(paise(-100)).isLessThan(paise(0));
-            assertThat(paise(100)).isEqualByComparingTo(paise(100));
+            assertThat(ofPaise(100)).isGreaterThan(ofPaise(99));
+            assertThat(ofPaise(-100)).isLessThan(Money.ZERO);
+            assertThat(ofPaise(100)).isEqualByComparingTo(ofPaise(100));
         }
 
         @Test
         void equalsIsValueBased() {
-            assertThat(paise(100)).isEqualTo(paise(100)).hasSameHashCodeAs(paise(100));
-            assertThat(paise(100)).isNotEqualTo(Money.of(100, USD));
+            assertThat(ofPaise(100)).isEqualTo(ofPaise(100)).hasSameHashCodeAs(ofPaise(100));
+            assertThat(ofPaise(100)).isNotEqualTo(ofPaise(101));
         }
     }
 
@@ -142,14 +127,20 @@ class MoneyTest {
     class Formatting {
 
         @Test
-        void convertsBackToMajorUnits() {
-            assertThat(paise(240050).toMajorAmount()).isEqualByComparingTo("2400.50");
-            assertThat(paise(-1).toMajorAmount()).isEqualByComparingTo("-0.01");
+        void convertsBackToRupees() {
+            assertThat(ofPaise(240050).toRupees()).isEqualByComparingTo("2400.50");
+            assertThat(ofPaise(-1).toRupees()).isEqualByComparingTo("-0.01");
         }
 
         @Test
-        void printsCurrencyCodeAndAmount() {
-            assertThat(paise(240050)).hasToString("INR 2400.50");
+        void printsRupeesForLogs() {
+            assertThat(ofPaise(240050)).hasToString("₹2400.50");
+            assertThat(ofPaise(-1234)).hasToString("₹-12.34");
+        }
+
+        @Test
+        void roundTripsThroughRupees() {
+            assertThat(Money.ofRupees(ofPaise(240050).toRupees())).isEqualTo(ofPaise(240050));
         }
     }
 
@@ -158,21 +149,21 @@ class MoneyTest {
 
         @Test
         void splitsEvenlyWhenItDivides() {
-            assertThat(paise(90000).allocateEvenly(3))
-                    .containsExactly(paise(30000), paise(30000), paise(30000));
+            assertThat(ofPaise(90000).allocateEvenly(3))
+                    .containsExactly(ofPaise(30000), ofPaise(30000), ofPaise(30000));
         }
 
         @Test
-        void givesLeftoverMinorUnitsToTheEarliestParts() {
-            assertThat(paise(10000).allocateEvenly(3))
-                    .containsExactly(paise(3334), paise(3333), paise(3333));
+        void givesLeftoverPaiseToTheEarliestParts() {
+            assertThat(ofPaise(10000).allocateEvenly(3))
+                    .containsExactly(ofPaise(3334), ofPaise(3333), ofPaise(3333));
         }
 
         @Test
-        void splitsNegativeAmountsWithoutLosingMinorUnits() {
-            List<Money> parts = paise(-10000).allocateEvenly(3);
+        void splitsNegativeAmountsWithoutLosingPaise() {
+            List<Money> parts = ofPaise(-10000).allocateEvenly(3);
 
-            assertThat(parts).containsExactly(paise(-3333), paise(-3333), paise(-3334));
+            assertThat(parts).containsExactly(ofPaise(-3333), ofPaise(-3333), ofPaise(-3334));
             assertThat(sum(parts)).isEqualTo(-10000);
         }
 
@@ -182,7 +173,7 @@ class MoneyTest {
                 "100, 1", "123457, 11", "-1, 3", "-99999, 7", "999999999, 13",
         })
         void partsAlwaysSumBackToTheTotal(long total, int parts) {
-            List<Money> allocated = paise(total).allocateEvenly(parts);
+            List<Money> allocated = ofPaise(total).allocateEvenly(parts);
 
             assertThat(allocated).hasSize(parts);
             assertThat(sum(allocated)).isEqualTo(total);
@@ -191,7 +182,7 @@ class MoneyTest {
         @ParameterizedTest
         @ValueSource(ints = {0, -1})
         void rejectsNonPositivePartCounts(int parts) {
-            assertThatThrownBy(() -> paise(100).allocateEvenly(parts))
+            assertThatThrownBy(() -> ofPaise(100).allocateEvenly(parts))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -201,35 +192,31 @@ class MoneyTest {
 
         @Test
         void splitsByShares() {
-            assertThat(paise(100000).allocate(2, 1, 1))
-                    .containsExactly(paise(50000), paise(25000), paise(25000));
+            assertThat(ofPaise(100000).allocate(2, 1, 1))
+                    .containsExactly(ofPaise(50000), ofPaise(25000), ofPaise(25000));
         }
 
         @Test
         void splitsByPercentages() {
-            assertThat(paise(240000).allocate(40, 30, 30))
-                    .containsExactly(paise(96000), paise(72000), paise(72000));
+            assertThat(ofPaise(240000).allocate(40, 30, 30))
+                    .containsExactly(ofPaise(96000), ofPaise(72000), ofPaise(72000));
         }
 
         @Test
         void splitsByBasisPointsForFractionalPercentages() {
-            List<Money> parts = paise(10000).allocate(3333, 3333, 3334);
-
-            assertThat(sum(parts)).isEqualTo(10000);
+            assertThat(sum(ofPaise(10000).allocate(3333, 3333, 3334))).isEqualTo(10000);
         }
 
         @Test
-        void givesLeftoverMinorUnitsToTheEarliestPositiveWeights() {
-            assertThat(paise(10000).allocate(1, 1, 1))
-                    .containsExactly(paise(3334), paise(3333), paise(3333));
+        void givesLeftoverPaiseToTheEarliestPositiveWeights() {
+            assertThat(ofPaise(10000).allocate(1, 1, 1))
+                    .containsExactly(ofPaise(3334), ofPaise(3333), ofPaise(3333));
         }
 
         @Test
         void leavesZeroWeightedPartsWithNothing() {
-            List<Money> parts = paise(10000).allocate(0, 1, 1, 1);
-
-            assertThat(parts.getFirst()).isEqualTo(paise(0));
-            assertThat(parts).containsExactly(paise(0), paise(3334), paise(3333), paise(3333));
+            assertThat(ofPaise(10000).allocate(0, 1, 1, 1))
+                    .containsExactly(Money.ZERO, ofPaise(3334), ofPaise(3333), ofPaise(3333));
         }
 
         @ParameterizedTest
@@ -238,9 +225,9 @@ class MoneyTest {
                 "99999, '1,1,1,1,1,1,1'", "-10000, '1,1,1'", "250000, '7,11,13'",
         })
         void partsAlwaysSumBackToTheTotal(long total, String weightList) {
-            long[] weights = java.util.Arrays.stream(weightList.split(",")).mapToLong(Long::parseLong).toArray();
+            long[] weights = Arrays.stream(weightList.split(",")).mapToLong(Long::parseLong).toArray();
 
-            List<Money> parts = paise(total).allocate(weights);
+            List<Money> parts = ofPaise(total).allocate(weights);
 
             assertThat(parts).hasSize(weights.length);
             assertThat(sum(parts)).isEqualTo(total);
@@ -248,26 +235,20 @@ class MoneyTest {
 
         @Test
         void rejectsNoWeights() {
-            assertThatThrownBy(() -> paise(100).allocate())
+            assertThatThrownBy(() -> ofPaise(100).allocate())
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
         void rejectsNegativeWeights() {
-            assertThatThrownBy(() -> paise(100).allocate(1, -1))
+            assertThatThrownBy(() -> ofPaise(100).allocate(1, -1))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
         void rejectsWeightsThatAreAllZero() {
-            assertThatThrownBy(() -> paise(100).allocate(0, 0))
+            assertThatThrownBy(() -> ofPaise(100).allocate(0, 0))
                     .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        void keepsTheCurrencyOfTheAllocatedAmount() {
-            assertThat(Money.of(100, USD).allocate(1, 1))
-                    .allSatisfy(part -> assertThat(part.currency()).isEqualTo(USD));
         }
     }
 }
