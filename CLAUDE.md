@@ -25,6 +25,7 @@ npm run generate:api                       # regenerate src/lib/api/schema.d.ts 
 backend/src/main/java/com/splitter/
   domain/                pure Java: value objects, entities, rules (no Spring/JPA/Jackson)
   domain/split/          SplitStrategy + one class per SplitType, picked by SplitCalculator
+  domain/settlement/     Balance, Payment, DebtSimplifier (greedy min-cash-flow)
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
@@ -70,7 +71,7 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 ## Roadmap
 
-MVP phases: 0 foundation (done) · 1 domain core (Money, split strategies, DebtSimplifier) ·
+MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
 2 Google sign-in (oauth2-client, session cookie, users keyed by Google `sub`) · 3 groups & invites ·
 4 expenses · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
