@@ -32,8 +32,17 @@ export function useSignOut() {
       const { response } = await api.POST('/api/logout')
       if (!response.ok) throw new Error(`Sign out failed (${response.status})`)
     },
-    // Drop every cached answer: the next person to sign in must not see this one's data.
-    onSuccess: () => queryClient.clear(),
+    onSuccess: () => {
+      // Say outright that nobody is signed in, which the mounted /api/me observer picks up
+      // and acts on. Note the order: queryClient.clear() would drop that observer's query
+      // from the cache and leave it holding its last result, so the app would sit there
+      // still looking signed in.
+      queryClient.setQueryData(currentUserKey, null)
+      // Then drop everyone else's cached data so the next person to sign in cannot see it.
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== currentUserKey[0],
+      })
+    },
   })
 }
 

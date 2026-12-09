@@ -98,3 +98,52 @@ describe('unreachable backend', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/cannot reach the server/i)
   })
 })
+
+describe('signing out', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('returns to the login page', async () => {
+    let signedIn = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request | string) => {
+        const url = typeof input === 'string' ? input : input.url
+        if (url.includes('/api/logout')) {
+          signedIn = false
+          return new Response(null, { status: 204 })
+        }
+        return signedIn ? Response.json(ASHA) : new Response(null, { status: 401 })
+      }),
+    )
+
+    renderApp('/')
+    await screen.findByText('Asha Sharma')
+
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }))
+
+    expect(await screen.findByRole('button', { name: /continue with google/i })).toBeInTheDocument()
+  })
+})
+
+describe('sign-out that fails', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says so and leaves the user signed in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request | string) => {
+        const url = typeof input === 'string' ? input : input.url
+        if (url.includes('/api/logout')) return new Response(null, { status: 503 })
+        return Response.json(ASHA)
+      }),
+    )
+
+    renderApp('/')
+    await screen.findByText('Asha Sharma')
+
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not sign you out/i)
+    expect(screen.getByText('Asha Sharma')).toBeInTheDocument()
+  })
+})

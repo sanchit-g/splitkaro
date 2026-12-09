@@ -25,6 +25,12 @@ export function HomePage() {
         </div>
       </header>
 
+      {signOut.isError && (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          Could not sign you out. Check your connection and try again.
+        </p>
+      )}
+
       <section className="space-y-2">
         <h2 className="text-lg font-medium">You are signed in</h2>
         <p className="text-gray-600">
