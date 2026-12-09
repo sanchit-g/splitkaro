@@ -39,10 +39,14 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- Security (Google OAuth2 client is added in Phase 2) -->
+        <!-- Security: session-based login via Google (OIDC) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
         </dependency>
 
         <!-- Persistence -->

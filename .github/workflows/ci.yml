@@ -18,8 +18,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      # Unit tests, ArchUnit rules and Testcontainers (MySQL) integration tests
+      # Unit tests, ArchUnit rules and Testcontainers (MySQL) integration tests.
+      # Google is never called: the OIDC tests stand a session up directly, but the
+      # OAuth2 client still needs a registration to start, hence the dummy values.
       - run: ./mvnw -B verify
+        env:
+          GOOGLE_CLIENT_ID: ci-client-id
+          GOOGLE_CLIENT_SECRET: ci-client-secret
 
   frontend:
     runs-on: ubuntu-latest

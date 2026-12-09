@@ -1,21 +1,36 @@
-import { useApiStatus } from '@/features/health/useApiStatus'
+import { useCurrentUser, useSignOut } from '@/features/auth/useCurrentUser'
 
 export function HomePage() {
-  const { isPending, isError } = useApiStatus()
-
-  const status = isPending
-    ? { label: 'Checking API…', className: 'bg-gray-100 text-gray-700' }
-    : isError
-      ? { label: 'API unreachable', className: 'bg-red-100 text-red-800' }
-      : { label: 'API connected', className: 'bg-green-100 text-green-800' }
+  const { data: user } = useCurrentUser()
+  const signOut = useSignOut()
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="text-4xl font-semibold tracking-tight">Splitter</h1>
-      <p className="text-gray-600">Split expenses with friends, without the awkward maths.</p>
-      <span role="status" className={`rounded-full px-3 py-1 text-sm ${status.className}`}>
-        {status.label}
-      </span>
+    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-8 p-6">
+      <header className="flex items-center justify-between gap-4 border-b border-gray-200 pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Splitter</h1>
+
+        <div className="flex items-center gap-3">
+          {user?.avatarUrl && (
+            <img src={user.avatarUrl} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" />
+          )}
+          <span className="text-sm text-gray-700">{user?.name}</span>
+          <button
+            type="button"
+            onClick={() => signOut.mutate()}
+            disabled={signOut.isPending}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm transition hover:bg-gray-50 disabled:opacity-50"
+          >
+            {signOut.isPending ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+      </header>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-medium">You are signed in</h2>
+        <p className="text-gray-600">
+          Groups and expenses come next. For now this page just proves the session works.
+        </p>
+      </section>
     </main>
   )
 }

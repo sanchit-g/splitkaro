@@ -15,11 +15,13 @@ export default defineConfig({
   server: {
     port: 5173,
     // One origin in the browser: no CORS, and session cookies + Google OAuth redirects just work.
+    // changeOrigin: false keeps the browser's Host (localhost:5173), so Spring builds
+    // the Google redirect_uri against this origin and the whole sign-in stays on one port.
     proxy: {
-      '/api': backend,
-      '/oauth2': backend,
-      '/login': backend,
-      '/v3/api-docs': backend,
+      '/api': { target: backend, changeOrigin: false },
+      '/oauth2': { target: backend, changeOrigin: false },
+      '/login': { target: backend, changeOrigin: false },
+      '/v3/api-docs': { target: backend, changeOrigin: false },
     },
   },
   test: {

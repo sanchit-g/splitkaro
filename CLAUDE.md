@@ -26,6 +26,7 @@ backend/src/main/java/com/splitter/
   domain/                pure Java: value objects, entities, rules (no Spring/JPA/Jackson)
   domain/split/          SplitStrategy + one class per SplitType, picked by SplitCalculator
   domain/settlement/     Balance, Payment, DebtSimplifier (greedy min-cash-flow)
+  domain/user/           User, ExternalIdentity, UserProfile, AuthProvider
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
@@ -65,13 +66,17 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 - MySQL: InnoDB, utf8mb4, `BIGINT` amounts, `DATETIME(6)` timestamps.
 - Errors: RFC 7807 `ProblemDetail`; never leak exception messages for unexpected errors.
 - Security: `/api/**` returns 401 (no redirects); CSRF via `XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header.
-- Secrets only via environment variables / `.env` (git-ignored). See `.env.example`.
+- Secrets only via environment variables / repo-root `.env` (git-ignored, imported by
+  `spring.config.import`). See `.env.example`. GOOGLE_CLIENT_ID/SECRET must be set for the
+  app and its tests to start; CI passes dummy values since Google is never called.
+- Auth: Google OIDC, session cookie set by Spring (no tokens in JS). Users are keyed on the
+  provider's `sub`, never email. Controllers get the caller from the `CurrentUser` port.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 
 ## Roadmap
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
-2 Google sign-in (oauth2-client, session cookie, users keyed by Google `sub`) · 3 groups & invites ·
+2 Google sign-in (done) · 3 groups & invites ·
 4 expenses · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
