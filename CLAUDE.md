@@ -73,6 +73,9 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
   provider's `sub`, never email. Controllers get the caller from the `CurrentUser` port.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
+- Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
+  with changeOrigin false so Spring builds the Google redirect_uri against :5173. Never
+  proxy a whole prefix the SPA routes on — `/login` is this app's own page.
 
 ## Roadmap
 

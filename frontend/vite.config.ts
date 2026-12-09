@@ -20,7 +20,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/oauth2': { target: backend, changeOrigin: false },
-      '/login': { target: backend, changeOrigin: false },
+      // Only the OAuth callback, not /login itself — that is this app's own login page.
+      '/login/oauth2': { target: backend, changeOrigin: false },
       '/v3/api-docs': { target: backend, changeOrigin: false },
     },
   },
