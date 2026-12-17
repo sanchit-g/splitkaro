@@ -9,4 +9,6 @@ interface InviteJpaRepository extends JpaRepository<InviteEntity, Long> {
     Optional<InviteEntity> findByGroupId(long groupId);
 
     Optional<InviteEntity> findByTokenHash(String tokenHash);
+
+    void deleteByGroupId(long groupId);
 }

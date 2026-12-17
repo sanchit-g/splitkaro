@@ -40,4 +40,10 @@ class JpaInviteRepository implements InviteRepository {
         entity.apply(invite);
         return entities.saveAndFlush(entity).toDomain();
     }
+
+    @Override
+    @Transactional
+    public void deleteForGroup(GroupId group) {
+        entities.deleteByGroupId(group.value());
+    }
 }

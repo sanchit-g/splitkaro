@@ -1,0 +1,96 @@
+package com.splitter.application;
+
+import com.splitter.application.port.GroupRepository;
+import com.splitter.application.port.InviteRepository;
+import com.splitter.domain.GroupId;
+import com.splitter.domain.UserId;
+import com.splitter.domain.group.Group;
+import com.splitter.domain.invite.Invite;
+import com.splitter.domain.invite.InviteToken;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+
+/**
+ * Issuing invite links and redeeming them.
+ *
+ * <p>Any member may invite, which is how people actually share expenses: the person who
+ * created the group is rarely the one adding the last friend to it.
+ */
+@Service
+public class InviteService {
+
+    private final GroupRepository groups;
+    private final InviteRepository invites;
+    private final Clock clock;
+
+    InviteService(GroupRepository groups, InviteRepository invites, Clock clock) {
+        this.groups = groups;
+        this.invites = invites;
+        this.clock = clock;
+    }
+
+    /**
+     * Issues a link for a group the caller is in, replacing any link it already had.
+     *
+     * <p>There is no way to read an existing link back, because the token is not stored.
+     * That is the price of storing only hashes, and it is paid here: asking for a link is
+     * always asking for a new one, and the old one stops working.
+     */
+    @Transactional
+    public InviteLink issue(GroupId id, UserId caller) {
+        Group group = visibleTo(id, caller);
+        InviteToken token = InviteToken.generate();
+        invites.replaceForGroup(Invite.neverExpiring(group.id(), token, caller, clock.instant()));
+        return new InviteLink(group.id(), token);
+    }
+
+    /** Stops the current link working, without issuing another. */
+    @Transactional
+    public void revoke(GroupId id, UserId caller) {
+        visibleTo(id, caller);
+        invites.deleteForGroup(id);
+    }
+
+    /** What to show someone who opened a link, before they have signed in. */
+    @Transactional(readOnly = true)
+    public InvitePreview preview(InviteToken token) {
+        Group group = groupBehind(token);
+        return new InvitePreview(group.name(), group.memberCount());
+    }
+
+    /**
+     * Puts the joiner in the group the link points at.
+     *
+     * <p>Joining twice is not an error. People open the same link again, and the honest
+     * answer to "add me to a group I am already in" is the group.
+     */
+    @Transactional
+    public Group accept(InviteToken token, UserId joiner) {
+        Group group = groupBehind(token);
+        if (group.isMember(joiner)) {
+            return group;
+        }
+        return groups.save(group.withMember(joiner, clock.instant()));
+    }
+
+    private Group groupBehind(InviteToken token) {
+        Invite invite = invites.findByTokenHash(token.hash())
+                .orElseThrow(InviteNotFoundException::new);
+        Instant now = clock.instant();
+        if (invite.isExpired(now)) {
+            throw new InviteExpiredException();
+        }
+        // The one place an unscoped read is right: the person redeeming a link is, by
+        // definition, not yet a member of the group it leads to.
+        return groups.findByIdRegardlessOfMembership(invite.group())
+                .orElseThrow(InviteNotFoundException::new);
+    }
+
+    private Group visibleTo(GroupId id, UserId caller) {
+        return groups.findByIdForMember(id, caller)
+                .orElseThrow(() -> new GroupNotFoundException(id));
+    }
+}

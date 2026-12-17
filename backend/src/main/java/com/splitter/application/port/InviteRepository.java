@@ -15,4 +15,7 @@ public interface InviteRepository {
 
     /** Stores this invitation as the group's only one, replacing any it already had. */
     Invite replaceForGroup(Invite invite);
+
+    /** Removes the group's invitation, if it has one. Silent when it does not. */
+    void deleteForGroup(GroupId group);
 }
