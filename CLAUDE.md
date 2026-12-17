@@ -27,6 +27,8 @@ backend/src/main/java/com/splitter/
   domain/split/          SplitStrategy + one class per SplitType, picked by SplitCalculator
   domain/settlement/     Balance, Payment, DebtSimplifier (greedy min-cash-flow)
   domain/user/           User, ExternalIdentity, UserProfile, AuthProvider
+  domain/group/          Group (immutable), GroupName, Membership
+  domain/invite/         Invite, InviteToken (generates; stores only a SHA-256 hash)
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
@@ -71,6 +73,13 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
   app and its tests to start; CI passes dummy values since Google is never called.
 - Auth: Google OIDC, session cookie set by Spring (no tokens in JS). Users are keyed on the
   provider's `sub`, never email. Controllers get the caller from the `CurrentUser` port.
+- Authorisation: membership is the unit of access. Read groups through
+  `GroupRepository.findByIdForMember`, never the unscoped method, so the check cannot be
+  skipped. A group the caller is not in answers **404, never 403** — a 403 would confirm the
+  id exists and let anyone enumerate groups. 403 is only for a member who is not the creator.
+- Invite links: the token is random, URL-safe, and only its SHA-256 hash is stored, so a
+  link cannot be read back — issuing one always replaces the previous link. Say so in the UI.
+- Time comes from the injected `Clock` bean, never `Instant.now()` in application code.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 - Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
@@ -80,6 +89,6 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 ## Roadmap
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
-2 Google sign-in (done) · 3 groups & invites ·
+2 Google sign-in (done) · 3 groups & invites (done) ·
 4 expenses · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
