@@ -1,6 +1,6 @@
 package com.splitter.web;
 
-import com.splitter.application.ExpensePage;
+import com.splitter.application.Page;
 import com.splitter.domain.Money;
 import com.splitter.domain.expense.Expense;
 import com.splitter.domain.expense.ExpenseDetails;
@@ -43,10 +43,10 @@ final class ExpenseResponses {
     /** {@code nextCursor} is null on the last page. */
     record ExpensePageResponse(List<ExpenseResponse> items, String nextCursor) {
 
-        static ExpensePageResponse of(ExpensePage page) {
+        static ExpensePageResponse of(Page<Expense> page) {
             return new ExpensePageResponse(
                     page.items().stream().map(ExpenseResponse::of).toList(),
-                    page.next().map(ExpenseCursorCodec::encode).orElse(null));
+                    page.next().map(CursorCodec::encode).orElse(null));
         }
     }
 

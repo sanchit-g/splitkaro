@@ -58,7 +58,7 @@ class ExpenseController {
                              @RequestParam(required = false) String after,
                              @RequestParam(defaultValue = "" + DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int limit) {
         return ExpensePageResponse.of(expenses.list(GroupId.of(groupId), caller(),
-                Optional.ofNullable(after).map(ExpenseCursorCodec::decode), limit));
+                Optional.ofNullable(after).map(CursorCodec::decode), limit));
     }
 
     @Operation(summary = "One expense")

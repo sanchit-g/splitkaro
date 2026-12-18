@@ -17,11 +17,23 @@ import java.util.Optional;
 class InMemoryGroupRepository implements GroupRepository {
 
     private final Map<Long, Group> groupsById = new LinkedHashMap<>();
+    private final List<GroupId> locked = new ArrayList<>();
     private long nextId = 1;
 
     @Override
     public Optional<Group> findByIdForMember(GroupId id, UserId member) {
         return findByIdRegardlessOfMembership(id).filter(group -> group.isMember(member));
+    }
+
+    /** No real lock in memory; records the call so a test can assert the lock was taken. */
+    @Override
+    public Optional<Group> lockForMember(GroupId id, UserId member) {
+        locked.add(id);
+        return findByIdForMember(id, member);
+    }
+
+    List<GroupId> lockedGroups() {
+        return List.copyOf(locked);
     }
 
     @Override

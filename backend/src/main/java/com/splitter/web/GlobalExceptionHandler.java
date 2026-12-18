@@ -9,7 +9,9 @@ import com.splitter.application.InviteExpiredException;
 import com.splitter.application.InviteNotFoundException;
 import com.splitter.application.NotAMemberException;
 import com.splitter.application.NotGroupCreatorException;
+import com.splitter.application.OutstandingBalanceException;
 import com.splitter.application.ParticipantNotInGroupException;
+import com.splitter.application.SettlementNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -30,7 +32,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      * A group the caller may not see is reported exactly like one that does not exist.
      * Anything else would let somebody walk the id range and learn which groups are real.
      */
-    @ExceptionHandler({GroupNotFoundException.class, NotAMemberException.class, ExpenseNotFoundException.class})
+    @ExceptionHandler({GroupNotFoundException.class, NotAMemberException.class, ExpenseNotFoundException.class,
+            SettlementNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
     }
@@ -62,6 +65,12 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({InvalidSplitException.class, ParticipantNotInGroupException.class})
     ProblemDetail handleUnsplittable(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    /** The caller is a member, so the balance they are told about is one they can already see. */
+    @ExceptionHandler(OutstandingBalanceException.class)
+    ProblemDetail handleOutstandingBalance(OutstandingBalanceException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
     }
 
     @ExceptionHandler(ExpenseVersionConflictException.class)

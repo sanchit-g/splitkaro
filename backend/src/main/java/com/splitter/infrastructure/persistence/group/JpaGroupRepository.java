@@ -29,6 +29,19 @@ class JpaGroupRepository implements GroupRepository {
         return findByIdRegardlessOfMembership(id).filter(group -> group.isMember(member));
     }
 
+    /**
+     * Locks first, then reads. The order matters: the lock waits for whoever holds it to
+     * commit, and only the read after it sees what they committed.
+     */
+    @Override
+    @Transactional
+    public Optional<Group> lockForMember(GroupId id, UserId member) {
+        if (entities.lockById(id.value()).isEmpty()) {
+            return Optional.empty();
+        }
+        return findByIdForMember(id, member);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Optional<Group> findByIdRegardlessOfMembership(GroupId id) {

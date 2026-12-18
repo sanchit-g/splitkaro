@@ -35,7 +35,7 @@ class InMemoryExpenseRepository implements ExpenseRepository {
     }
 
     @Override
-    public List<Expense> findPage(GroupId group, Optional<ExpenseCursor> after, int limit) {
+    public List<Expense> findPage(GroupId group, Optional<PageCursor> after, int limit) {
         return expensesById.values().stream()
                 .filter(expense -> expense.group().equals(group))
                 .filter(expense -> !deleted.contains(expense.id().value()))
@@ -45,9 +45,9 @@ class InMemoryExpenseRepository implements ExpenseRepository {
                 .toList();
     }
 
-    private static boolean isOlderThan(Expense expense, ExpenseCursor cursor) {
+    private static boolean isOlderThan(Expense expense, PageCursor cursor) {
         int byTime = expense.createdAt().compareTo(cursor.createdAt());
-        return byTime < 0 || (byTime == 0 && expense.id().value() < cursor.id().value());
+        return byTime < 0 || (byTime == 0 && expense.id().value() < cursor.id());
     }
 
     @Override
@@ -82,6 +82,13 @@ class InMemoryExpenseRepository implements ExpenseRepository {
         Expense stored = expensesById.get(id.value());
         expensesById.put(id.value(), new Expense(stored.id(), stored.group(), stored.details(),
                 stored.createdBy(), stored.createdAt(), stored.updatedAt(), stored.version() + 1));
+    }
+
+    List<Expense> liveIn(GroupId group) {
+        return expensesById.values().stream()
+                .filter(expense -> expense.group().equals(group))
+                .filter(expense -> !deleted.contains(expense.id().value()))
+                .toList();
     }
 
     boolean isDeleted(ExpenseId id) {

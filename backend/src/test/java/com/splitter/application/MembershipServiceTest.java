@@ -1,6 +1,13 @@
 package com.splitter.application;
 
 import com.splitter.domain.GroupId;
+import com.splitter.domain.Money;
+import com.splitter.domain.expense.Description;
+import com.splitter.domain.expense.ExpenseDetails;
+import com.splitter.domain.settlement.Payment;
+import com.splitter.domain.split.SplitCalculator;
+import com.splitter.domain.split.SplitInput;
+import com.splitter.domain.split.SplitType;
 import com.splitter.domain.UserId;
 import com.splitter.domain.group.Group;
 import com.splitter.domain.group.GroupName;
@@ -9,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,13 +29,17 @@ class MembershipServiceTest {
     private static final UserId CARL = UserId.of(3);
 
     private InMemoryGroupRepository groups;
+    private InMemoryExpenseRepository expenses;
+    private InMemorySettlementRepository settlements;
     private MembershipService service;
     private Group group;
 
     @BeforeEach
     void setUp() {
         groups = new InMemoryGroupRepository();
-        service = new MembershipService(groups);
+        expenses = new InMemoryExpenseRepository();
+        settlements = new InMemorySettlementRepository();
+        service = new MembershipService(groups, new InMemoryLedgerQueries(expenses, settlements));
         group = groups.create(GroupName.of("Goa Trip"), ALICE, NOW);
         group = groups.save(group.withMember(BOB, NOW.plusSeconds(60)));
     }
@@ -102,5 +114,66 @@ class MembershipServiceTest {
     void leavingMissingGroup() {
         assertThatThrownBy(() -> service.leave(GroupId.of(999), ALICE))
                 .isInstanceOf(GroupNotFoundException.class);
+    }
+
+    /** ₹100 paid by {@code payer}, split equally between Alice and Bob. */
+    private static ExpenseDetails splitEquallyWithBob(String description, UserId payer) {
+        return ExpenseDetails.split(Description.of(description), Money.ofRupees("100"), payer, SplitType.EQUAL,
+                List.of(SplitInput.of(ALICE), SplitInput.of(BOB)), SplitCalculator.withDefaults());
+    }
+
+    /** Alice pays 100, split equally with Bob: Bob owes 50, Alice is owed 50. */
+    private void aliceLendsBobFifty() {
+        expenses.create(group.id(), splitEquallyWithBob("Dinner", ALICE), ALICE, NOW);
+    }
+
+    @Test
+    @DisplayName("a member who owes money cannot leave, and is told how much")
+    void owingMemberCannotLeave() {
+        aliceLendsBobFifty();
+
+        assertThatThrownBy(() -> service.leave(group.id(), BOB))
+                .isInstanceOf(OutstandingBalanceException.class)
+                .hasMessageContaining("still owes ₹50.00");
+        assertThat(groups.findByIdForMember(group.id(), BOB)).isPresent();
+    }
+
+    @Test
+    @DisplayName("a member who is owed money cannot leave either")
+    void owedMemberCannotLeave() {
+        expenses.create(group.id(), splitEquallyWithBob("Taxi", BOB), BOB, NOW);
+
+        assertThatThrownBy(() -> service.leave(group.id(), BOB))
+                .isInstanceOf(OutstandingBalanceException.class)
+                .hasMessageContaining("is still owed ₹50.00");
+    }
+
+    @Test
+    @DisplayName("once settled up, the member can leave")
+    void settledMemberCanLeave() {
+        aliceLendsBobFifty();
+        settlements.create(group.id(), new Payment(BOB, ALICE,
+                Money.ofRupees("50")), BOB, NOW);
+
+        service.leave(group.id(), BOB);
+
+        assertThat(groups.findByIdForMember(group.id(), BOB)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the creator cannot remove someone who still owes money")
+    void cannotRemoveAnOwingMember() {
+        aliceLendsBobFifty();
+
+        assertThatThrownBy(() -> service.remove(group.id(), ALICE, BOB))
+                .isInstanceOf(OutstandingBalanceException.class);
+    }
+
+    @Test
+    @DisplayName("leaving and removing both take the group lock before checking the balance")
+    void takesTheGroupLock() {
+        service.leave(group.id(), BOB);
+
+        assertThat(groups.lockedGroups()).containsExactly(group.id());
     }
 }

@@ -23,6 +23,20 @@ public interface GroupRepository {
     Optional<Group> findByIdForMember(GroupId id, UserId member);
 
     /**
+     * As {@link #findByIdForMember}, but the group stays locked until the transaction ends.
+     *
+     * <p>Every operation that changes who is in a group <em>or</em> the money in it takes
+     * this lock first, so those operations run one at a time per group. Without it, adding
+     * an expense for Bharat and Bharat leaving can each check a state that is valid, both
+     * commit, and leave Bharat outside the group still owing money (write skew).
+     *
+     * <p>It must be the first read in the transaction: the database's snapshot of the data
+     * is taken at the first ordinary read, and a snapshot older than the lock would not see
+     * what the previous holder committed.
+     */
+    Optional<Group> lockForMember(GroupId id, UserId member);
+
+    /**
      * The group whoever is asking, member or not. Needed only when someone is about to
      * become a member, which is the one moment the scoped read cannot help.
      */

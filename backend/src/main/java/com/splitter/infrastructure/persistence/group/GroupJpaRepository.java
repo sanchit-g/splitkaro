@@ -1,6 +1,8 @@
 package com.splitter.infrastructure.persistence.group;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -9,6 +11,14 @@ import java.util.List;
 import java.util.Optional;
 
 interface GroupJpaRepository extends JpaRepository<GroupEntity, Long> {
+
+    /**
+     * {@code SELECT … FOR UPDATE} on the group row alone. Deliberately no fetch join: the
+     * lock is on the group, and locking every membership row too would widen it for nothing.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g.id from GroupEntity g where g.id = :id")
+    Optional<Long> lockById(@Param("id") long id);
 
     @Query("select g from GroupEntity g left join fetch g.members where g.id = :id")
     Optional<GroupEntity> findByIdWithMembers(@Param("id") long id);

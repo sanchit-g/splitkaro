@@ -1,6 +1,6 @@
 package com.splitter.application.port;
 
-import com.splitter.application.ExpenseCursor;
+import com.splitter.application.PageCursor;
 import com.splitter.domain.ExpenseId;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.UserId;
@@ -28,7 +28,7 @@ public interface ExpenseRepository {
      * Up to {@code limit} live expenses in this group, newest first, starting strictly after
      * {@code after} when it is given.
      */
-    List<Expense> findPage(GroupId group, Optional<ExpenseCursor> after, int limit);
+    List<Expense> findPage(GroupId group, Optional<PageCursor> after, int limit);
 
     /** Stores a new expense at version 0. */
     Expense create(GroupId group, ExpenseDetails details, UserId createdBy, Instant at);

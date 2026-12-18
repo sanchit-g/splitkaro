@@ -1,6 +1,6 @@
 package com.splitter.infrastructure.persistence.expense;
 
-import com.splitter.application.ExpenseCursor;
+import com.splitter.application.PageCursor;
 import com.splitter.application.ExpenseVersionConflictException;
 import com.splitter.application.port.ExpenseRepository;
 import com.splitter.domain.ExpenseId;
@@ -38,9 +38,9 @@ class JpaExpenseRepository implements ExpenseRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Expense> findPage(GroupId group, Optional<ExpenseCursor> after, int limit) {
+    public List<Expense> findPage(GroupId group, Optional<PageCursor> after, int limit) {
         List<Long> ids = after
-                .map(cursor -> entities.idsOlderThan(group.value(), cursor.createdAt(), cursor.id().value(),
+                .map(cursor -> entities.idsOlderThan(group.value(), cursor.createdAt(), cursor.id(),
                         Limit.of(limit)))
                 .orElseGet(() -> entities.newestIds(group.value(), Limit.of(limit)));
         if (ids.isEmpty()) {

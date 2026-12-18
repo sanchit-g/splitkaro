@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -23,6 +22,7 @@ import java.util.Optional;
  *
  * <p>Every operation starts by fetching the group through the member-scoped read, so a
  * caller outside the group gets the same "not found" as for a group that does not exist.
+ * Writes lock the group while they do it.
  * Any member may change any expense; the version check stops two of them overwriting each
  * other without knowing.
  */
@@ -43,26 +43,17 @@ public class ExpenseService {
 
     @Transactional
     public Expense add(GroupId groupId, UserId caller, ExpenseCommand command) {
-        Group group = groupFor(groupId, caller);
+        Group group = lockedGroupFor(groupId, caller);
         ExpenseDetails details = detailsFor(group, command);
         return expenses.create(group.id(), details, caller, now());
     }
 
     @Transactional(readOnly = true)
-    public ExpensePage list(GroupId groupId, UserId caller, Optional<ExpenseCursor> after, int limit) {
-        if (limit < 1) {
-            throw new IllegalArgumentException("A page must hold at least one expense, but limit was " + limit);
-        }
+    public Page<Expense> list(GroupId groupId, UserId caller, Optional<PageCursor> after, int limit) {
+        Page.requireValidLimit(limit);
         Group group = groupFor(groupId, caller);
-
-        // One more than asked for: if it comes back, there is another page.
-        List<Expense> found = expenses.findPage(group.id(), after, limit + 1);
-        if (found.size() <= limit) {
-            return new ExpensePage(found, Optional.empty());
-        }
-        List<Expense> page = found.subList(0, limit);
-        Expense last = page.getLast();
-        return new ExpensePage(page, Optional.of(new ExpenseCursor(last.createdAt(), last.id())));
+        return Page.fromOneExtra(expenses.findPage(group.id(), after, limit + 1), limit,
+                expense -> new PageCursor(expense.createdAt(), expense.id().value()));
     }
 
     @Transactional(readOnly = true)
@@ -80,7 +71,7 @@ public class ExpenseService {
     @Transactional
     public Expense replace(GroupId groupId, ExpenseId id, UserId caller, long expectedVersion,
                            ExpenseCommand command) {
-        Group group = groupFor(groupId, caller);
+        Group group = lockedGroupFor(groupId, caller);
         Expense current = expenseFor(group, id);
         if (!current.isAtVersion(expectedVersion)) {
             throw new ExpenseVersionConflictException(id);
@@ -92,12 +83,20 @@ public class ExpenseService {
     /** Soft: the expense is kept as history but no longer counts or shows. */
     @Transactional
     public void delete(GroupId groupId, ExpenseId id, UserId caller) {
-        Group group = groupFor(groupId, caller);
+        Group group = lockedGroupFor(groupId, caller);
         expenses.delete(expenseFor(group, id), now());
     }
 
     private Group groupFor(GroupId id, UserId caller) {
         return groups.findByIdForMember(id, caller).orElseThrow(() -> new GroupNotFoundException(id));
+    }
+
+    /**
+     * Writes take the group lock, so that changing the money in a group and changing who is
+     * in it never interleave. See {@link GroupRepository#lockForMember}.
+     */
+    private Group lockedGroupFor(GroupId id, UserId caller) {
+        return groups.lockForMember(id, caller).orElseThrow(() -> new GroupNotFoundException(id));
     }
 
     private Expense expenseFor(Group group, ExpenseId id) {

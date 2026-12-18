@@ -164,9 +164,9 @@ class ExpenseServiceTest {
         void pagesWithoutGapsOrRepeats() {
             List<Expense> added = addFive();
 
-            ExpensePage first = service.list(trip, ALICE, Optional.empty(), 2);
-            ExpensePage second = service.list(trip, ALICE, first.next(), 2);
-            ExpensePage third = service.list(trip, ALICE, second.next(), 2);
+            Page<Expense> first = service.list(trip, ALICE, Optional.empty(), 2);
+            Page<Expense> second = service.list(trip, ALICE, first.next(), 2);
+            Page<Expense> third = service.list(trip, ALICE, second.next(), 2);
 
             assertThat(first.items()).containsExactly(added.get(4), added.get(3));
             assertThat(second.items()).containsExactly(added.get(2), added.get(1));
@@ -178,7 +178,7 @@ class ExpenseServiceTest {
         @DisplayName("an expense added mid-scroll does not shift the pages already being read")
         void stableUnderInserts() {
             List<Expense> added = addFive();
-            ExpensePage first = service.list(trip, ALICE, Optional.empty(), 2);
+            Page<Expense> first = service.list(trip, ALICE, Optional.empty(), 2);
 
             clock.set(NOW.plusSeconds(100));
             service.add(trip, BOB, dinnerSplitEqually("99.00"));
@@ -277,6 +277,18 @@ class ExpenseServiceTest {
             assertThatThrownBy(() -> service.delete(trip, ExpenseId.of(404), ALICE))
                     .isInstanceOf(ExpenseNotFoundException.class);
         }
+    }
+
+    @Test
+    @DisplayName("writes lock the group; reads do not")
+    void writesLockTheGroup() {
+        Expense expense = service.add(trip, ALICE, dinnerSplitEqually("100.00"));
+        service.get(trip, expense.id(), ALICE);
+        service.list(trip, ALICE, Optional.empty(), 10);
+        service.replace(trip, expense.id(), ALICE, 0, dinnerSplitEqually("90.00"));
+        service.delete(trip, expense.id(), ALICE);
+
+        assertThat(groups.lockedGroups()).containsExactly(trip, trip, trip);
     }
 
     /** A clock a test can move, so ordering by creation time can be arranged. */
