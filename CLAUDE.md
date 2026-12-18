@@ -25,7 +25,7 @@ npm run generate:api                       # regenerate src/lib/api/schema.d.ts 
 backend/src/main/java/com/splitter/
   domain/                pure Java: value objects, entities, rules (no Spring/JPA/Jackson)
   domain/split/          SplitStrategy + one class per SplitType, picked by SplitCalculator
-  domain/settlement/     Balance, Payment, DebtSimplifier (greedy min-cash-flow)
+  domain/settlement/     Balance, Payment, DebtSimplifier (greedy min-cash-flow), Settlement, Ledger, UserTotals
   domain/user/           User, ExternalIdentity, UserProfile, AuthProvider
   domain/group/          Group (immutable), GroupName, Membership
   domain/invite/         Invite, InviteToken (generates; stores only a SHA-256 hash)
@@ -87,7 +87,12 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
   that returns deleted rows. Edits are `PUT` with the `version` read; a stale one is **409**.
 - Money in JSON is a string (`"2400.50"`), never a number. Split errors (`InvalidSplitException`)
   show their message to the caller; other `IllegalArgumentException`s stay generic.
-- Lists page by keyset cursor (`(created_at, id)`, opaque Base64), never by offset.
+- Lists page by keyset cursor (`PageCursor` = `(created_at, id)`, opaque via `CursorCodec`), never by offset.
+- Balances are computed on read, never stored: `LedgerQueries` sums in SQL, `Ledger` nets and
+  checks the group sums to zero. Settlements are their own table, recorded or deleted, never edited.
+- Group lock: anything that changes a group's members **or** its money calls
+  `GroupRepository.lockForMember` as its **first** read (it prevents write skew between
+  "add expense" and "leave"). Reads never lock. Leaving/removal needs a zero balance (409).
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 - Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
@@ -98,5 +103,5 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
 2 Google sign-in (done) · 3 groups & invites (done) ·
-4 expenses (done) · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
+4 expenses (done) · 5 balances & settle-up (done) · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
