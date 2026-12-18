@@ -29,6 +29,7 @@ backend/src/main/java/com/splitter/
   domain/user/           User, ExternalIdentity, UserProfile, AuthProvider
   domain/group/          Group (immutable), GroupName, Membership
   domain/invite/         Invite, InviteToken (generates; stores only a SHA-256 hash)
+  domain/expense/        Expense (immutable, versioned), ExpenseDetails (inputs + computed shares), Description
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
@@ -80,6 +81,13 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 - Invite links: the token is random, URL-safe, and only its SHA-256 hash is stored, so a
   link cannot be read back — issuing one always replaces the previous link. Say so in the UI.
 - Time comes from the injected `Clock` bean, never `Instant.now()` in application code.
+  Truncate to microseconds before storing, so what is returned equals what DATETIME(6) keeps.
+- Expenses: shares are computed by the server once and stored next to the raw inputs; they
+  are never recomputed. Deletes are soft (`deleted_at`) and `ExpenseRepository` has no read
+  that returns deleted rows. Edits are `PUT` with the `version` read; a stale one is **409**.
+- Money in JSON is a string (`"2400.50"`), never a number. Split errors (`InvalidSplitException`)
+  show their message to the caller; other `IllegalArgumentException`s stay generic.
+- Lists page by keyset cursor (`(created_at, id)`, opaque Base64), never by offset.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 - Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
@@ -90,5 +98,5 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
 2 Google sign-in (done) · 3 groups & invites (done) ·
-4 expenses · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
+4 expenses (done) · 5 balances & settle-up · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.
