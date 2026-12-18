@@ -1,10 +1,15 @@
 package com.splitter.application;
 
+import com.splitter.application.port.ActivityLog;
 import com.splitter.application.port.ExpenseRepository;
 import com.splitter.application.port.GroupRepository;
 import com.splitter.domain.ExpenseId;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.UserId;
+import com.splitter.domain.activity.ActivityDetails.ExpenseAdded;
+import com.splitter.domain.activity.ActivityDetails.ExpenseDeleted;
+import com.splitter.domain.activity.ActivityDetails.ExpenseUpdated;
+import com.splitter.domain.activity.ExpenseSummary;
 import com.splitter.domain.expense.Expense;
 import com.splitter.domain.expense.ExpenseDetails;
 import com.splitter.domain.group.Group;
@@ -32,12 +37,15 @@ public class ExpenseService {
     private final GroupRepository groups;
     private final ExpenseRepository expenses;
     private final SplitCalculator calculator;
+    private final ActivityLog activity;
     private final Clock clock;
 
-    ExpenseService(GroupRepository groups, ExpenseRepository expenses, SplitCalculator calculator, Clock clock) {
+    ExpenseService(GroupRepository groups, ExpenseRepository expenses, SplitCalculator calculator,
+                   ActivityLog activity, Clock clock) {
         this.groups = groups;
         this.expenses = expenses;
         this.calculator = calculator;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -45,7 +53,10 @@ public class ExpenseService {
     public Expense add(GroupId groupId, UserId caller, ExpenseCommand command) {
         Group group = lockedGroupFor(groupId, caller);
         ExpenseDetails details = detailsFor(group, command);
-        return expenses.create(group.id(), details, caller, now());
+        Expense created = expenses.create(group.id(), details, caller, now());
+        activity.append(group.id(), caller, new ExpenseAdded(created.id(), ExpenseSummary.of(details)),
+                created.createdAt());
+        return created;
     }
 
     @Transactional(readOnly = true)
@@ -77,14 +88,20 @@ public class ExpenseService {
             throw new ExpenseVersionConflictException(id);
         }
         ExpenseDetails details = detailsFor(group, command);
-        return expenses.update(current.withDetails(details, now()));
+        Expense updated = expenses.update(current.withDetails(details, now()));
+        activity.append(group.id(), caller, ExpenseUpdated.between(id, current.details(), details),
+                updated.updatedAt());
+        return updated;
     }
 
     /** Soft: the expense is kept as history but no longer counts or shows. */
     @Transactional
     public void delete(GroupId groupId, ExpenseId id, UserId caller) {
         Group group = lockedGroupFor(groupId, caller);
-        expenses.delete(expenseFor(group, id), now());
+        Expense expense = expenseFor(group, id);
+        Instant now = now();
+        expenses.delete(expense, now);
+        activity.append(group.id(), caller, new ExpenseDeleted(id, ExpenseSummary.of(expense.details())), now);
     }
 
     private Group groupFor(GroupId id, UserId caller) {

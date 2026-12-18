@@ -1,11 +1,14 @@
 package com.splitter.application;
 
+import com.splitter.application.port.ActivityLog;
 import com.splitter.application.port.GroupRepository;
 import com.splitter.application.port.SettlementRepository;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.Money;
 import com.splitter.domain.SettlementId;
 import com.splitter.domain.UserId;
+import com.splitter.domain.activity.ActivityDetails.SettlementDeleted;
+import com.splitter.domain.activity.ActivityDetails.SettlementRecorded;
 import com.splitter.domain.group.Group;
 import com.splitter.domain.settlement.Payment;
 import com.splitter.domain.settlement.Settlement;
@@ -30,11 +33,13 @@ public class SettlementService {
 
     private final GroupRepository groups;
     private final SettlementRepository settlements;
+    private final ActivityLog activity;
     private final Clock clock;
 
-    SettlementService(GroupRepository groups, SettlementRepository settlements, Clock clock) {
+    SettlementService(GroupRepository groups, SettlementRepository settlements, ActivityLog activity, Clock clock) {
         this.groups = groups;
         this.settlements = settlements;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -52,7 +57,9 @@ public class SettlementService {
                 .ifPresent(user -> {
                     throw new ParticipantNotInGroupException(group.id(), user);
                 });
-        return settlements.create(group.id(), payment, caller, now());
+        Settlement recorded = settlements.create(group.id(), payment, caller, now());
+        activity.append(group.id(), caller, new SettlementRecorded(recorded.id(), payment), recorded.recordedAt());
+        return recorded;
     }
 
     @Transactional(readOnly = true)
@@ -70,7 +77,9 @@ public class SettlementService {
         Group group = lockedGroup(groupId, caller);
         Settlement settlement = settlements.findInGroup(group.id(), id)
                 .orElseThrow(() -> new SettlementNotFoundException(group.id(), id));
-        settlements.delete(settlement, now());
+        Instant now = now();
+        settlements.delete(settlement, now);
+        activity.append(group.id(), caller, new SettlementDeleted(id, settlement.payment()), now);
     }
 
     private Group lockedGroup(GroupId id, UserId caller) {

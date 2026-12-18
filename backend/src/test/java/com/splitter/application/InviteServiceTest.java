@@ -1,5 +1,7 @@
 package com.splitter.application;
 
+import com.splitter.domain.activity.ActivityDetails;
+import com.splitter.domain.activity.ActivityType;
 import com.splitter.domain.UserId;
 import com.splitter.domain.group.Group;
 import com.splitter.domain.group.GroupName;
@@ -26,6 +28,7 @@ class InviteServiceTest {
 
     private InMemoryGroupRepository groups;
     private InMemoryInviteRepository invites;
+    private InMemoryActivityLog activity;
     private InviteService service;
     private Group group;
 
@@ -33,7 +36,8 @@ class InviteServiceTest {
     void setUp() {
         groups = new InMemoryGroupRepository();
         invites = new InMemoryInviteRepository();
-        service = new InviteService(groups, invites, Clock.fixed(NOW, ZoneOffset.UTC));
+        activity = new InMemoryActivityLog();
+        service = new InviteService(groups, invites, activity, Clock.fixed(NOW, ZoneOffset.UTC));
         group = groups.create(GroupName.of("Goa Trip"), ALICE, NOW);
     }
 
@@ -216,6 +220,46 @@ class InviteServiceTest {
 
             assertThatThrownBy(() -> service.accept(token, BOB))
                     .isInstanceOf(InviteNotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("activity")
+    class Logging {
+
+        @Test
+        @DisplayName("joining logs the joiner as the actor")
+        void joiningIsLogged() {
+            InviteLink link = service.issue(group.id(), ALICE);
+
+            service.accept(link.token(), BOB);
+
+            assertThat(activity.all()).singleElement().satisfies(entry -> {
+                assertThat(entry.group()).isEqualTo(group.id());
+                assertThat(entry.actor()).isEqualTo(BOB);
+                assertThat(entry.details()).isEqualTo(new ActivityDetails.MemberJoined());
+                assertThat(entry.at()).isEqualTo(NOW);
+            });
+        }
+
+        @Test
+        @DisplayName("opening the link again does not log a second join")
+        void secondAcceptIsNotLogged() {
+            InviteLink link = service.issue(group.id(), ALICE);
+
+            service.accept(link.token(), BOB);
+            service.accept(link.token(), BOB);
+
+            assertThat(activity.types()).containsExactly(ActivityType.MEMBER_JOINED);
+        }
+
+        @Test
+        @DisplayName("issuing and revoking links is not group history")
+        void linksAreNotLogged() {
+            service.issue(group.id(), ALICE);
+            service.revoke(group.id(), ALICE);
+
+            assertThat(activity.all()).isEmpty();
         }
     }
 }

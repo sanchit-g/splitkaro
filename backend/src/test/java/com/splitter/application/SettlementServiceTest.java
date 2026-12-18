@@ -1,5 +1,7 @@
 package com.splitter.application;
 
+import com.splitter.domain.activity.ActivityDetails;
+import com.splitter.domain.activity.ActivityType;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.Money;
 import com.splitter.domain.SettlementId;
@@ -29,6 +31,7 @@ class SettlementServiceTest {
 
     private InMemoryGroupRepository groups;
     private InMemorySettlementRepository settlements;
+    private InMemoryActivityLog activity;
     private SettlementService service;
     private GroupId trip;
 
@@ -36,7 +39,8 @@ class SettlementServiceTest {
     void setUp() {
         groups = new InMemoryGroupRepository();
         settlements = new InMemorySettlementRepository();
-        service = new SettlementService(groups, settlements, Clock.fixed(NOW, ZoneOffset.UTC));
+        activity = new InMemoryActivityLog();
+        service = new SettlementService(groups, settlements, activity, Clock.fixed(NOW, ZoneOffset.UTC));
         Group group = groups.create(GroupName.of("Goa Trip"), ASHA, NOW);
         trip = groups.save(group.withMember(BHARAT, NOW).withMember(CHETAN, NOW)).id();
     }
@@ -114,5 +118,26 @@ class SettlementServiceTest {
         assertThat(page1.items()).containsExactly(third, second);
         assertThat(page2.items()).containsExactly(first);
         assertThat(page2.next()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("recording and deleting are both logged with the payment")
+    void recordAndDeleteAreLogged() {
+        Settlement settlement = service.record(trip, CHETAN, BHARAT, ASHA, Money.ofRupees("100"));
+        service.delete(trip, settlement.id(), ASHA);
+
+        assertThat(activity.all()).extracting(entry -> entry.details()).containsExactly(
+                new ActivityDetails.SettlementRecorded(settlement.id(), settlement.payment()),
+                new ActivityDetails.SettlementDeleted(settlement.id(), settlement.payment()));
+        assertThat(activity.all()).extracting(entry -> entry.actor()).containsExactly(CHETAN, ASHA);
+        assertThat(activity.all().getFirst().at()).isEqualTo(settlement.recordedAt());
+    }
+
+    @Test
+    @DisplayName("a refused settlement logs nothing")
+    void refusedIsNotLogged() {
+        assertThatThrownBy(() -> service.record(trip, ASHA, BHARAT, MALLORY, Money.ofRupees("100")))
+                .isInstanceOf(ParticipantNotInGroupException.class);
+        assertThat(activity.types()).isEmpty();
     }
 }

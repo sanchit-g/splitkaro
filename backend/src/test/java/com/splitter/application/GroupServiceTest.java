@@ -1,5 +1,7 @@
 package com.splitter.application;
 
+import com.splitter.domain.activity.ActivityDetails;
+import com.splitter.domain.activity.ActivityType;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.UserId;
 import com.splitter.domain.group.Group;
@@ -24,12 +26,14 @@ class GroupServiceTest {
     private static final UserId BOB = UserId.of(2);
 
     private InMemoryGroupRepository groups;
+    private InMemoryActivityLog activity;
     private GroupService service;
 
     @BeforeEach
     void setUp() {
         groups = new InMemoryGroupRepository();
-        service = new GroupService(groups, Clock.fixed(NOW, ZoneOffset.UTC));
+        activity = new InMemoryActivityLog();
+        service = new GroupService(groups, activity, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Nested
@@ -169,5 +173,56 @@ class GroupServiceTest {
 
         assertThat(service.listFor(ALICE)).extracting(group -> group.name().value())
                 .containsExactlyInAnyOrderElementsOf(List.of("One", "Two"));
+    }
+
+    @Nested
+    @DisplayName("activity")
+    class Logging {
+
+        @Test
+        @DisplayName("creating a group logs it, by the creator, with its name")
+        void creationIsLogged() {
+            Group group = service.create(ALICE, GroupName.of("Goa Trip"));
+
+            assertThat(activity.all()).singleElement().satisfies(entry -> {
+                assertThat(entry.group()).isEqualTo(group.id());
+                assertThat(entry.actor()).isEqualTo(ALICE);
+                assertThat(entry.details()).isEqualTo(new ActivityDetails.GroupCreated(GroupName.of("Goa Trip")));
+                assertThat(entry.at()).isEqualTo(NOW);
+            });
+        }
+
+        @Test
+        @DisplayName("a rename records the old and new name, under the group lock")
+        void renameIsLoggedWithBothNames() {
+            Group group = service.create(ALICE, GroupName.of("Goa Trip"));
+
+            service.rename(group.id(), ALICE, GroupName.of("Goa 2026"));
+
+            assertThat(activity.last().details())
+                    .isEqualTo(new ActivityDetails.GroupRenamed(GroupName.of("Goa Trip"), GroupName.of("Goa 2026")));
+            assertThat(groups.lockedGroups()).containsExactly(group.id());
+        }
+
+        @Test
+        @DisplayName("renaming to the same name changes nothing and logs nothing")
+        void sameNameIsNotAnEvent() {
+            Group group = service.create(ALICE, GroupName.of("Goa Trip"));
+
+            service.rename(group.id(), ALICE, GroupName.of("Goa Trip"));
+
+            assertThat(activity.types()).containsExactly(ActivityType.GROUP_CREATED);
+        }
+
+        @Test
+        @DisplayName("a refused rename logs nothing")
+        void refusedRenameIsNotLogged() {
+            Group group = service.create(ALICE, GroupName.of("Goa Trip"));
+            groups.save(group.withMember(BOB, NOW));
+
+            assertThatThrownBy(() -> service.rename(group.id(), BOB, GroupName.of("Mine")))
+                    .isInstanceOf(NotGroupCreatorException.class);
+            assertThat(activity.types()).containsExactly(ActivityType.GROUP_CREATED);
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.splitter.application;
 
+import com.splitter.domain.activity.ActivityDetails;
+import com.splitter.domain.activity.ActivityType;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.Money;
 import com.splitter.domain.expense.Description;
@@ -15,7 +17,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,6 +35,7 @@ class MembershipServiceTest {
     private InMemoryGroupRepository groups;
     private InMemoryExpenseRepository expenses;
     private InMemorySettlementRepository settlements;
+    private InMemoryActivityLog activity;
     private MembershipService service;
     private Group group;
 
@@ -39,7 +44,9 @@ class MembershipServiceTest {
         groups = new InMemoryGroupRepository();
         expenses = new InMemoryExpenseRepository();
         settlements = new InMemorySettlementRepository();
-        service = new MembershipService(groups, new InMemoryLedgerQueries(expenses, settlements));
+        activity = new InMemoryActivityLog();
+        service = new MembershipService(groups, new InMemoryLedgerQueries(expenses, settlements), activity,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         group = groups.create(GroupName.of("Goa Trip"), ALICE, NOW);
         group = groups.save(group.withMember(BOB, NOW.plusSeconds(60)));
     }
@@ -175,5 +182,37 @@ class MembershipServiceTest {
         service.leave(group.id(), BOB);
 
         assertThat(groups.lockedGroups()).containsExactly(group.id());
+    }
+
+    @Test
+    @DisplayName("leaving is logged, since the membership row itself is deleted")
+    void leavingIsLogged() {
+        service.leave(group.id(), BOB);
+
+        assertThat(activity.all()).singleElement().satisfies(entry -> {
+            assertThat(entry.actor()).isEqualTo(BOB);
+            assertThat(entry.details()).isEqualTo(new ActivityDetails.MemberLeft());
+            assertThat(entry.at()).isEqualTo(NOW);
+        });
+    }
+
+    @Test
+    @DisplayName("a removal is logged by the creator and names who was removed")
+    void removalIsLogged() {
+        service.remove(group.id(), ALICE, BOB);
+
+        assertThat(activity.all()).singleElement().satisfies(entry -> {
+            assertThat(entry.actor()).isEqualTo(ALICE);
+            assertThat(entry.details()).isEqualTo(new ActivityDetails.MemberRemoved(BOB));
+        });
+    }
+
+    @Test
+    @DisplayName("a refused leave logs nothing")
+    void refusedLeaveIsNotLogged() {
+        aliceLendsBobFifty();
+
+        assertThatThrownBy(() -> service.leave(group.id(), BOB)).isInstanceOf(OutstandingBalanceException.class);
+        assertThat(activity.types()).isEmpty();
     }
 }

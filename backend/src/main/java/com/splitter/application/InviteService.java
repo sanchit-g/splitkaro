@@ -1,9 +1,11 @@
 package com.splitter.application;
 
+import com.splitter.application.port.ActivityLog;
 import com.splitter.application.port.GroupRepository;
 import com.splitter.application.port.InviteRepository;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.UserId;
+import com.splitter.domain.activity.ActivityDetails.MemberJoined;
 import com.splitter.domain.group.Group;
 import com.splitter.domain.invite.Invite;
 import com.splitter.domain.invite.InviteToken;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Issuing invite links and redeeming them.
@@ -24,11 +27,13 @@ public class InviteService {
 
     private final GroupRepository groups;
     private final InviteRepository invites;
+    private final ActivityLog activity;
     private final Clock clock;
 
-    InviteService(GroupRepository groups, InviteRepository invites, Clock clock) {
+    InviteService(GroupRepository groups, InviteRepository invites, ActivityLog activity, Clock clock) {
         this.groups = groups;
         this.invites = invites;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -65,7 +70,12 @@ public class InviteService {
      * Puts the joiner in the group the link points at.
      *
      * <p>Joining twice is not an error. People open the same link again, and the honest
-     * answer to "add me to a group I am already in" is the group.
+     * answer to "add me to a group I am already in" is the group — with no second
+     * "joined" in the feed.
+     *
+     * <p>Not locked: a new member owes nothing, so joining cannot break a balance rule. Two
+     * joins by the same person at once collide on the membership key, and the loser's
+     * transaction rolls back with its feed entry, so the feed still says "joined" once.
      */
     @Transactional
     public Group accept(InviteToken token, UserId joiner) {
@@ -73,7 +83,10 @@ public class InviteService {
         if (group.isMember(joiner)) {
             return group;
         }
-        return groups.save(group.withMember(joiner, clock.instant()));
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Group joined = groups.save(group.withMember(joiner, now));
+        activity.append(joined.id(), joiner, new MemberJoined(), now);
+        return joined;
     }
 
     private Group groupBehind(InviteToken token) {

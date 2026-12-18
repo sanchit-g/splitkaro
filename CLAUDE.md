@@ -30,6 +30,7 @@ backend/src/main/java/com/splitter/
   domain/group/          Group (immutable), GroupName, Membership
   domain/invite/         Invite, InviteToken (generates; stores only a SHA-256 hash)
   domain/expense/        Expense (immutable, versioned), ExpenseDetails (inputs + computed shares), Description
+  domain/activity/       Activity, sealed ActivityDetails (one record per ActivityType), ExpenseSummary
   application/           use cases (services); transaction boundaries
   application/port/      interfaces for the outside world (LLM, notifications, FX...)
   infrastructure/        adapters: persistence, security, external APIs (implement ports)
@@ -93,6 +94,13 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 - Group lock: anything that changes a group's members **or** its money calls
   `GroupRepository.lockForMember` as its **first** read (it prevents write skew between
   "add expense" and "leave"). Reads never lock. Leaving/removal needs a zero balance (409).
+  Renames lock too (a feed entry's "from" must be what the last rename left); joining does not.
+- Activity feed: every write appends one entry via the `ActivityLog` port **in the same transaction**
+  (`append` is `Propagation.MANDATORY`); never after commit, and no events until a second consumer exists.
+  Entries are snapshots (amounts, descriptions), insert-only; names are resolved at read time. A refused
+  write logs nothing. New type = new `ActivityDetails` record + `ActivityType`; the exhaustive switches in
+  `ActivityJsonMapper` and `ActivityAssembler` then fail to compile until handled. Stored JSON field names
+  are written by hand there: never rename one without migrating existing rows.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 - Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
@@ -103,5 +111,5 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
 2 Google sign-in (done) · 3 groups & invites (done) ·
-4 expenses (done) · 5 balances & settle-up (done) · 6 activity feed · 7 hardening (Dockerfiles, CORS, limits).
+4 expenses (done) · 5 balances & settle-up (done) · 6 activity feed (done) · 7 hardening (Dockerfiles, CORS, limits).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.

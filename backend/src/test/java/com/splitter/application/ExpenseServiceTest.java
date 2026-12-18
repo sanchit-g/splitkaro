@@ -1,5 +1,8 @@
 package com.splitter.application;
 
+import com.splitter.domain.activity.ActivityDetails;
+import com.splitter.domain.activity.ActivityType;
+import com.splitter.domain.activity.ExpenseSummary;
 import com.splitter.domain.ExpenseId;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.Money;
@@ -37,6 +40,7 @@ class ExpenseServiceTest {
     private InMemoryGroupRepository groups;
     private InMemoryExpenseRepository expenses;
     private MutableClock clock;
+    private InMemoryActivityLog activity;
     private ExpenseService service;
     private GroupId trip;
 
@@ -45,7 +49,8 @@ class ExpenseServiceTest {
         groups = new InMemoryGroupRepository();
         expenses = new InMemoryExpenseRepository();
         clock = new MutableClock(NOW);
-        service = new ExpenseService(groups, expenses, SplitCalculator.withDefaults(), clock);
+        activity = new InMemoryActivityLog();
+        service = new ExpenseService(groups, expenses, SplitCalculator.withDefaults(), activity, clock);
 
         Group group = groups.create(GroupName.of("Goa Trip"), ALICE, NOW);
         groups.save(group.withMember(BOB, NOW));
@@ -316,6 +321,63 @@ class ExpenseServiceTest {
         @Override
         public Instant instant() {
             return now;
+        }
+    }
+
+    @Nested
+    @DisplayName("activity")
+    class Logging {
+
+        @Test
+        @DisplayName("adding logs a snapshot of what was added")
+        void addIsLogged() {
+            Expense added = service.add(trip, BOB, dinnerSplitEqually("300.00"));
+
+            assertThat(activity.all()).singleElement().satisfies(entry -> {
+                assertThat(entry.group()).isEqualTo(trip);
+                assertThat(entry.actor()).isEqualTo(BOB);
+                assertThat(entry.at()).isEqualTo(added.createdAt());
+                assertThat(entry.details()).isEqualTo(new ActivityDetails.ExpenseAdded(added.id(),
+                        new ExpenseSummary(Description.of("Dinner"), Money.ofRupees("300.00"), ALICE, SplitType.EQUAL)));
+            });
+        }
+
+        @Test
+        @DisplayName("an edit records the values before and after")
+        void editIsLoggedWithBeforeAndAfter() {
+            Expense added = service.add(trip, ALICE, dinnerSplitEqually("400.00"));
+
+            service.replace(trip, added.id(), BOB, added.version(), dinnerSplitEqually("450.00"));
+
+            ActivityDetails.ExpenseUpdated updated = (ActivityDetails.ExpenseUpdated) activity.last().details();
+            assertThat(updated.before().amount()).isEqualTo(Money.ofRupees("400.00"));
+            assertThat(updated.after().amount()).isEqualTo(Money.ofRupees("450.00"));
+            assertThat(updated.sharesChanged()).isTrue();
+            assertThat(activity.last().actor()).isEqualTo(BOB);
+        }
+
+        @Test
+        @DisplayName("a delete keeps what the expense said, so the feed can still name it")
+        void deleteIsLoggedWithASnapshot() {
+            Expense added = service.add(trip, ALICE, dinnerSplitEqually("300.00"));
+
+            service.delete(trip, added.id(), BOB);
+
+            assertThat(activity.last().details()).isEqualTo(
+                    new ActivityDetails.ExpenseDeleted(added.id(), ExpenseSummary.of(added.details())));
+        }
+
+        @Test
+        @DisplayName("a refused write logs nothing")
+        void refusedWritesAreNotLogged() {
+            Expense added = service.add(trip, ALICE, dinnerSplitEqually("300.00"));
+
+            assertThatThrownBy(() -> service.replace(trip, added.id(), BOB, added.version() + 1,
+                    dinnerSplitEqually("1.00"))).isInstanceOf(ExpenseVersionConflictException.class);
+            assertThatThrownBy(() -> service.add(trip, MALLORY, dinnerSplitEqually("1.00")))
+                    .isInstanceOf(GroupNotFoundException.class);
+
+            assertThat(activity.types()).containsExactly(ActivityType.EXPENSE_ADDED);
         }
     }
 }
