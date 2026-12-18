@@ -96,8 +96,8 @@ class PercentageSplitStrategyTest extends SplitStrategyContractTest {
     @Test
     void rejectsANegativePercentage() {
         List<SplitInput> inputs = List.of(
-                SplitInput.of(UserId.of(1), 110),
-                SplitInput.of(UserId.of(2), -10));
+                SplitInput.of(UserId.of(1), -10),
+                SplitInput.of(UserId.of(2), 110));
 
         assertThatThrownBy(() -> strategy.split(Money.ofRupees("100.00"), inputs))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -113,5 +113,27 @@ class PercentageSplitStrategyTest extends SplitStrategyContractTest {
         assertThatThrownBy(() -> strategy.split(Money.ofRupees("100.00"), inputs))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("user#2");
+    }
+
+    @Test
+    void rejectsAPercentageOverOneHundred() {
+        List<SplitInput> inputs = List.of(
+                SplitInput.of(UserId.of(1), 150),
+                SplitInput.of(UserId.of(2), -50));
+
+        assertThatThrownBy(() -> strategy.split(Money.ofRupees("100.00"), inputs))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** Large enough to overflow a long once converted to basis points and summed. */
+    @Test
+    void rejectsAHugePercentageAsInvalidInputRatherThanOverflowing() {
+        List<SplitInput> inputs = List.of(
+                SplitInput.of(UserId.of(1), "92233720368547758.07"),
+                SplitInput.of(UserId.of(2), "92233720368547758.07"));
+
+        assertThatThrownBy(() -> strategy.split(Money.ofRupees("100.00"), inputs))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("more than 100");
     }
 }

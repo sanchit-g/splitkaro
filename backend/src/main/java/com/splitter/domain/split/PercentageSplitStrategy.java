@@ -17,6 +17,7 @@ public final class PercentageSplitStrategy extends AbstractSplitStrategy {
 
     private static final int BASIS_POINT_SCALE = 2;
     private static final long BASIS_POINTS_IN_FULL = 10_000L;
+    private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
 
     @Override
     public SplitType type() {
@@ -34,6 +35,13 @@ public final class PercentageSplitStrategy extends AbstractSplitStrategy {
             if (percentage.signum() < 0) {
                 throw new IllegalArgumentException(
                         "Percentages must not be negative, but %s has %s".formatted(input.participant(), percentage));
+            }
+            // Checked before the arithmetic so that an absurd value is reported as bad input,
+            // not as an overflow out of Math.addExact.
+            if (percentage.compareTo(ONE_HUNDRED) > 0) {
+                throw new IllegalArgumentException(
+                        "A percentage cannot be more than 100, but %s has %s"
+                                .formatted(input.participant(), percentage.toPlainString()));
             }
             basisPoints[i] = toBasisPoints(percentage, input);
             allocated = Math.addExact(allocated, basisPoints[i]);
