@@ -1,11 +1,15 @@
 package com.splitter.web;
 
 import com.splitter.application.CannotRemoveCreatorException;
+import com.splitter.application.ExpenseNotFoundException;
+import com.splitter.application.ExpenseVersionConflictException;
 import com.splitter.application.GroupNotFoundException;
+import com.splitter.application.InvalidSplitException;
 import com.splitter.application.InviteExpiredException;
 import com.splitter.application.InviteNotFoundException;
 import com.splitter.application.NotAMemberException;
 import com.splitter.application.NotGroupCreatorException;
+import com.splitter.application.ParticipantNotInGroupException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -26,7 +30,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      * A group the caller may not see is reported exactly like one that does not exist.
      * Anything else would let somebody walk the id range and learn which groups are real.
      */
-    @ExceptionHandler({GroupNotFoundException.class, NotAMemberException.class})
+    @ExceptionHandler({GroupNotFoundException.class, NotAMemberException.class, ExpenseNotFoundException.class})
     ProblemDetail handleNotFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
     }
@@ -49,6 +53,20 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InviteExpiredException.class)
     ProblemDetail handleInviteExpired(InviteExpiredException ex) {
         return problem(HttpStatus.GONE, "Gone", ex.getMessage());
+    }
+
+    /**
+     * The caller's own numbers do not split, or name someone outside the group. Both messages
+     * describe only what the caller sent, and they need them to know what to fix.
+     */
+    @ExceptionHandler({InvalidSplitException.class, ParticipantNotInGroupException.class})
+    ProblemDetail handleUnsplittable(RuntimeException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    @ExceptionHandler(ExpenseVersionConflictException.class)
+    ProblemDetail handleVersionConflict(ExpenseVersionConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
     }
 
     /**
