@@ -10,7 +10,7 @@ export function AppHeader() {
     <>
       <header className="flex items-center justify-between gap-4 border-b border-gray-200 pb-4">
         <Link to="/" className="text-2xl font-semibold tracking-tight">
-          Splitter
+          SplitKaro
         </Link>
 
         <div className="flex items-center gap-3">

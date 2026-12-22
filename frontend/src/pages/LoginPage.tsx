@@ -11,7 +11,7 @@ export function LoginPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center gap-6 p-6 text-center">
       <div className="space-y-2">
-        <h1 className="text-4xl font-semibold tracking-tight">Splitter</h1>
+        <h1 className="text-4xl font-semibold tracking-tight">SplitKaro</h1>
         <p className="text-gray-600">Split expenses with friends, without the awkward maths.</p>
       </div>
 

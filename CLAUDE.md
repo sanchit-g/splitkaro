@@ -1,6 +1,7 @@
-# Splitter
+# SplitKaro
 
-Splitwise-style expense-splitting app. Spring Boot backend + React frontend, MySQL.
+Splitwise-style expense-splitting app. Called Splitter until December 2026; code, database and
+containers keep the internal name `splitter`. Spring Boot backend + React frontend, MySQL.
 
 ## Commands
 
