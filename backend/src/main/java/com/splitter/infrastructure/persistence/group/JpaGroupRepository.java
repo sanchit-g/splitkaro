@@ -1,11 +1,15 @@
 package com.splitter.infrastructure.persistence.group;
 
+import com.splitter.application.AlreadyMemberException;
 import com.splitter.application.port.GroupRepository;
 import com.splitter.domain.GroupId;
 import com.splitter.domain.UserId;
 import com.splitter.domain.group.Group;
 import com.splitter.domain.group.GroupName;
 import com.splitter.domain.group.Membership;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,6 +87,19 @@ class JpaGroupRepository implements GroupRepository {
                 .filter(membership -> !present.contains(membership.user()))
                 .forEach(membership -> entity.addMember(membership.user(), membership.joinedAt()));
 
-        return entities.saveAndFlush(entity).toDomain();
+        try {
+            return entities.saveAndFlush(entity).toDomain();
+        } catch (DataIntegrityViolationException e) {
+            if (isDuplicate(e)) {
+                throw new AlreadyMemberException(group.id(), e);
+            }
+            throw e;
+        }
+    }
+
+    /** The only unique key a save can hit is the membership one; the group row already exists. */
+    private static boolean isDuplicate(DataIntegrityViolationException e) {
+        return e.getCause() instanceof ConstraintViolationException violation
+                && violation.getKind() == ConstraintKind.UNIQUE;
     }
 }

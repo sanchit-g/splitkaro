@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +38,8 @@ class InviteServiceTest {
         groups = new InMemoryGroupRepository();
         invites = new InMemoryInviteRepository();
         activity = new InMemoryActivityLog();
-        service = new InviteService(groups, invites, activity, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new InviteService(groups, invites, activity, TransactionOperations.withoutTransaction(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         group = groups.create(GroupName.of("Goa Trip"), ALICE, NOW);
     }
 

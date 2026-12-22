@@ -13,8 +13,14 @@ import com.splitter.application.OutstandingBalanceException;
 import com.splitter.application.ParticipantNotInGroupException;
 import com.splitter.application.SettlementNotFoundException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -87,6 +93,21 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleInvalid(IllegalArgumentException ex) {
         log.warn("Rejected request", ex);
         return problem(HttpStatus.BAD_REQUEST, "Bad Request", "That request could not be accepted.");
+    }
+
+    /**
+     * The request was fine but the database was too busy to serve it: the group lock was held
+     * too long, a query ran out of time, or no connection was free. Not a 409, which would
+     * tell the client to reload and decide again; here, sending the same thing again is right.
+     */
+    @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class,
+            TransactionTimedOutException.class, CannotCreateTransactionException.class})
+    ResponseEntity<ProblemDetail> handleBusy(RuntimeException ex) {
+        log.warn("Database busy, asking the client to retry", ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
+                        "The server is busy. Please try again."));
     }
 
     @ExceptionHandler(Exception.class)

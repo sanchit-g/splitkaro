@@ -11,6 +11,7 @@ import com.splitter.domain.invite.Invite;
 import com.splitter.domain.invite.InviteToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -28,12 +29,15 @@ public class InviteService {
     private final GroupRepository groups;
     private final InviteRepository invites;
     private final ActivityLog activity;
+    private final TransactionOperations transactions;
     private final Clock clock;
 
-    InviteService(GroupRepository groups, InviteRepository invites, ActivityLog activity, Clock clock) {
+    InviteService(GroupRepository groups, InviteRepository invites, ActivityLog activity,
+                  TransactionOperations transactions, Clock clock) {
         this.groups = groups;
         this.invites = invites;
         this.activity = activity;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
@@ -74,11 +78,22 @@ public class InviteService {
      * "joined" in the feed.
      *
      * <p>Not locked: a new member owes nothing, so joining cannot break a balance rule. Two
-     * joins by the same person at once collide on the membership key, and the loser's
-     * transaction rolls back with its feed entry, so the feed still says "joined" once.
+     * joins by the same person at once (a double click) both pass the check and collide on
+     * the membership key. The loser's transaction rolls back with its feed entry, and it is
+     * tried once more: a fresh transaction sees the membership and answers with the group.
+     *
+     * <p>The transaction is explicit rather than {@code @Transactional} because the retry has
+     * to happen outside the one that failed, which can only roll back.
      */
-    @Transactional
     public Group accept(InviteToken token, UserId joiner) {
+        try {
+            return transactions.execute(status -> join(token, joiner));
+        } catch (AlreadyMemberException lostTheRace) {
+            return transactions.execute(status -> join(token, joiner));
+        }
+    }
+
+    private Group join(InviteToken token, UserId joiner) {
         Group group = groupBehind(token);
         if (group.isMember(joiner)) {
             return group;

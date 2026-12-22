@@ -47,6 +47,11 @@ public interface GroupRepository {
     /** Stores a new group whose only member is its creator. */
     Group create(GroupName name, UserId creator, Instant at);
 
-    /** Persists a changed name and membership. The group must already exist. */
+    /**
+     * Persists a changed name and membership. The group must already exist.
+     *
+     * @throws com.splitter.application.AlreadyMemberException if someone being added was added
+     *         by another transaction first; the current transaction can then only roll back
+     */
     Group save(Group group);
 }

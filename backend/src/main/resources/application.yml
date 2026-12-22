@@ -11,10 +11,18 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/splitter}
     username: ${DB_USERNAME:splitter}
     password: ${DB_PASSWORD:splitter}
+    hikari:
+      # Fail fast rather than pile up. MySQL lets a blocked writer wait 50 s for a row lock
+      # by default, holding a pooled connection throughout, so one stuck group could drain
+      # the pool and stall every other group. GlobalExceptionHandler turns these into 503.
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 5
+      connection-timeout: 5000     # ms to wait for a free connection
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate   # schema is owned by Flyway, never by Hibernate
+  transaction:
+    default-timeout: 10s   # no transaction, and so no query in one, runs longer than this
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -29,6 +37,13 @@ spring:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
             scope: openid, profile, email
+
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax       # not sent on cross-site POSTs; first line of CSRF defence
 
 app:
   security:
