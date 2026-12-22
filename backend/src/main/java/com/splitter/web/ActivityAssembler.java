@@ -22,14 +22,14 @@ import com.splitter.domain.user.User;
 import com.splitter.web.ActivityResponses.ActivityPageResponse;
 import com.splitter.web.ActivityResponses.ActivityResponse;
 import com.splitter.web.ActivityResponses.DetailsResponse;
-import com.splitter.web.ActivityResponses.ExpenseResponse;
+import com.splitter.web.ActivityResponses.ExpenseEventResponse;
 import com.splitter.web.ActivityResponses.ExpenseSummaryResponse;
 import com.splitter.web.ActivityResponses.ExpenseUpdatedResponse;
 import com.splitter.web.ActivityResponses.GroupCreatedResponse;
 import com.splitter.web.ActivityResponses.GroupRenamedResponse;
 import com.splitter.web.ActivityResponses.MemberRemovedResponse;
 import com.splitter.web.ActivityResponses.NoDetailsResponse;
-import com.splitter.web.ActivityResponses.SettlementResponse;
+import com.splitter.web.ActivityResponses.SettlementEventResponse;
 import com.splitter.web.ActivityResponses.UserRef;
 import org.springframework.stereotype.Component;
 
@@ -79,11 +79,11 @@ class ActivityAssembler {
             case MemberJoined ignored -> new NoDetailsResponse();
             case MemberLeft ignored -> new NoDetailsResponse();
             case MemberRemoved removed -> new MemberRemovedResponse(ref.apply(removed.member()));
-            case ExpenseAdded added -> new ExpenseResponse(added.expense().value(), summary(added.summary(), ref));
+            case ExpenseAdded added -> new ExpenseEventResponse(added.expense().value(), summary(added.summary(), ref));
             case ExpenseUpdated updated -> new ExpenseUpdatedResponse(updated.expense().value(),
                     summary(updated.before(), ref), summary(updated.after(), ref), updated.sharesChanged());
             case ExpenseDeleted deleted ->
-                    new ExpenseResponse(deleted.expense().value(), summary(deleted.summary(), ref));
+                    new ExpenseEventResponse(deleted.expense().value(), summary(deleted.summary(), ref));
             case SettlementRecorded recorded -> settlement(recorded.settlement().value(), recorded.payment(), ref);
             case SettlementDeleted deleted -> settlement(deleted.settlement().value(), deleted.payment(), ref);
         };
@@ -94,8 +94,8 @@ class ActivityAssembler {
                 summary.amount().toRupees().toPlainString(), ref.apply(summary.paidBy()), summary.splitType());
     }
 
-    private static SettlementResponse settlement(long id, Payment payment, Function<UserId, UserRef> ref) {
-        return new SettlementResponse(id, ref.apply(payment.from()), ref.apply(payment.to()),
+    private static SettlementEventResponse settlement(long id, Payment payment, Function<UserId, UserRef> ref) {
+        return new SettlementEventResponse(id, ref.apply(payment.from()), ref.apply(payment.to()),
                 payment.amount().toRupees().toPlainString());
     }
 }

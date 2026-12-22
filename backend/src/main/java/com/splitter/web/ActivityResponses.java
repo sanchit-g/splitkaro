@@ -12,6 +12,9 @@ import java.util.List;
  *
  * <p>People appear as {@code {id, name}} with the name they have <em>now</em>; amounts are
  * strings, as everywhere else.
+ *
+ * <p>Names here must differ from every other response in the API: OpenAPI knows a type by its
+ * simple name, so two called {@code ExpenseResponse} would silently become one.
  */
 final class ActivityResponses {
 
@@ -31,8 +34,8 @@ final class ActivityResponses {
 
     /** One shape per activity type; {@code type} on the item says which. */
     @Schema(oneOf = {GroupCreatedResponse.class, GroupRenamedResponse.class, NoDetailsResponse.class,
-            MemberRemovedResponse.class, ExpenseResponse.class, ExpenseUpdatedResponse.class,
-            SettlementResponse.class})
+            MemberRemovedResponse.class, ExpenseEventResponse.class, ExpenseUpdatedResponse.class,
+            SettlementEventResponse.class})
     sealed interface DetailsResponse {
     }
 
@@ -53,7 +56,7 @@ final class ActivityResponses {
     }
 
     /** Added or deleted. */
-    record ExpenseResponse(long expenseId, ExpenseSummaryResponse expense) implements DetailsResponse {
+    record ExpenseEventResponse(long expenseId, ExpenseSummaryResponse expense) implements DetailsResponse {
     }
 
     record ExpenseUpdatedResponse(long expenseId, ExpenseSummaryResponse before, ExpenseSummaryResponse after,
@@ -61,7 +64,7 @@ final class ActivityResponses {
     }
 
     /** Recorded or deleted. */
-    record SettlementResponse(long settlementId, UserRef from, UserRef to, String amount)
+    record SettlementEventResponse(long settlementId, UserRef from, UserRef to, String amount)
             implements DetailsResponse {
     }
 }
