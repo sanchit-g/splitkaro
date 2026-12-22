@@ -1,11 +1,30 @@
 # Deploying to AWS
 
 One EC2 `t4g.small` (2 vCPU ARM, 2 GB) in Mumbai (`ap-south-1`) running `docker-compose.prod.yml`:
-nginx, the backend, MySQL and certbot. Roughly $14 a month; check the
-[AWS calculator](https://calculator.aws) for current prices.
+nginx, the backend, MySQL and certbot. Checked against the real AWS project on 2026-12-23.
 
-Placeholders: `splitter.example.com` is your domain, `<account>` your 12-digit AWS account id,
-`<server>` the server's IP address.
+| Cost, Mumbai, December 2026 | $ a month |
+|---|---|
+| `t4g.small`, $0.0112 an hour | 8.18 |
+| Public IPv4 address, $0.005 an hour | 3.65 |
+| 20 GB gp3 disk | 1.82 |
+| Snapshots and stored images, estimated | about 1 |
+| **Total** | **about 14.50** |
+
+Under steady heavy CPU use a `t4g` server also bills $0.04 per extra vCPU-hour. SplitKaro should not
+come near that; the budget alert below is what would tell you.
+
+The address is `splitkaro.duckdns.org`, a free DuckDNS name. Placeholders: `<account>` is the
+12-digit AWS account id inside your project, `<instance>` the server's id (`i-…`).
+
+## The free plan closes the account
+
+The project is on the free plan: $100 of credits, ending on **22 June 2027** or when the credits
+run out, whichever is first. Then AWS **closes the account and the site goes down**. It is kept for
+90 days, then deleted with everything in it. To stay online, upgrade to the paid plan in
+[AWS Settings](https://settings.aws.com) before that date. Unused credits carry over; after them,
+the card is charged. On the paid plan you can also set a spend limit, but reaching it pauses the
+project, which takes the site down too.
 
 Images are built on your Mac and pulled by the server. The server never builds: 2 GB is not
 enough to run Maven beside the app. Both machines are ARM; on an Intel machine add
@@ -13,33 +32,54 @@ enough to run Maven beside the app. Both machines are ARM; on an Intel machine a
 
 ## Once: AWS
 
-1. **Budget alert first.** Billing → Budgets → monthly cost budget, $20, email at 80%.
+Work in `ap-south-1` only: the project blocks every other Region.
+
+1. **Budget alert first.** Billing and Cost Management → Budgets → customised monthly cost budget,
+   $20, email at 80%. In its advanced options **exclude credits**: they are included by default, so
+   while credits pay the bill the budget would see $0 and never warn you.
 2. **Registry.** ECR → create two private repositories, `splitter-backend` and
    `splitter-frontend`. Give each a lifecycle rule keeping the last 5 images, because storage is billed.
-3. **Role.** IAM → role for EC2 with the `AmazonEC2ContainerRegistryReadOnly` policy. The server
-   pulls images with this, so no AWS key is ever stored on it.
-4. **Server.** EC2 → launch: Ubuntu 24.04 **arm64**, `t4g.small`, 20 GB gp3 **encrypted**, the
-   role above, and a new key pair.
-5. **Security group.** Inbound: 80 and 443 from anywhere, 22 from **your IP only**. Nothing else:
+3. **Role.** IAM → role for EC2 with two policies: `AmazonEC2ContainerRegistryReadOnly`, to pull
+   images, and `AmazonSSMManagedInstanceCore`, to let you connect with Session Manager. No AWS key
+   is ever stored on the server.
+4. **Server.** EC2 → launch: Ubuntu 24.04 **arm64**, `t4g.small`, 20 GB gp3, the role above, and
+   **no key pair**. Tick **encrypted** for the disk; the project does not do it by default. Under
+   advanced details set metadata version to **V2 only**, so a hole in the app cannot be used to
+   read the role's credentials with a simple request.
+5. **Security group.** Inbound: 80 and 443 from anywhere, and nothing else. Not even 22: you
+   connect through Session Manager, where the server calls out to AWS.
    MySQL and the backend are not published, and this is the second lock on that door.
 6. **Address.** Allocate an Elastic IP and associate it, or the address changes on a stop and start.
 
 ## Once: domain and Google
 
-1. DNS: an `A` record from `splitter.example.com` to the Elastic IP. Wait until
-   `dig +short splitter.example.com` shows it; Let's Encrypt needs it to resolve.
+1. DNS: on [duckdns.org](https://www.duckdns.org), set the **current ip** of `splitkaro` to the
+   Elastic IP and leave **ipv6** empty. Wait until `dig +short splitkaro.duckdns.org` shows it;
+   Let's Encrypt needs it to resolve. The token on that page is a password: never put it in this
+   repository. The Elastic IP does not change, so no DuckDNS updater is needed.
 2. Google Cloud console → Credentials → your OAuth client → add the redirect URI
-   `https://splitter.example.com/login/oauth2/code/google`. Keep the localhost one for development.
+   `https://splitkaro.duckdns.org/login/oauth2/code/google`. Keep the localhost one for development.
 3. While the consent screen is in "Testing", only listed test users can sign in. Move it to
    "In production" for everyone else.
 
 ## Once: the server
 
+On your Mac, once: install the AWS CLI's
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+Then connect, now and whenever this guide says "on the server":
+
 ```bash
-ssh ubuntu@<server>
+aws ssm start-session --region ap-south-1 --target <instance>
 ```
 
-Then, on the server:
+A new server takes a few minutes to appear; until then this says `TargetNotConnected`. You arrive
+as `ssm-user`, so switch to `ubuntu`, which owns the app's files:
+
+```bash
+sudo -iu ubuntu
+```
+
+Then:
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh        # Docker and the compose plugin
@@ -54,12 +94,12 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 mkdir -p ~/splitter
 ```
 
-Log out and back in for the group change. Create `~/splitter/.env`, then `chmod 600` it:
+Type `exit` and run `sudo -iu ubuntu` again for the group change. Create `~/splitter/.env`, then `chmod 600` it:
 
 ```properties
 COMPOSE_FILE=docker-compose.prod.yml
 COMPOSE_PROFILES=tls
-DOMAIN=splitter.example.com
+DOMAIN=splitkaro.duckdns.org
 TAG=<set by each release>
 BACKEND_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/splitter-backend
 FRONTEND_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/splitter-frontend
@@ -84,7 +124,12 @@ export TAG=$(git rev-parse --short HEAD) DOMAIN=unused
 aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin $REGISTRY
 docker compose -f docker-compose.prod.yml build
 docker compose -f docker-compose.prod.yml push backend frontend
-scp docker-compose.prod.yml ubuntu@<server>:splitter/
+
+# Copy the compose file over, through the same channel. There is no SSH to copy with.
+FILE=$(base64 -i docker-compose.prod.yml | tr -d '\n')
+aws ssm send-command --region ap-south-1 --instance-ids <instance> --document-name AWS-RunShellScript \
+  --parameters "{\"commands\":[\"echo $FILE | base64 -d | sudo -u ubuntu tee /home/ubuntu/splitter/docker-compose.prod.yml > /dev/null\"]}" \
+  --query Command.CommandId --output text
 ```
 
 On the server, in `~/splitter`, set `TAG` in `.env` to the new value, then:
@@ -109,7 +154,7 @@ to answer Let's Encrypt's challenge. Rehearse first; real attempts are rate limi
 
 ```bash
 docker compose run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
-  -d splitter.example.com --agree-tos --register-unsafely-without-email --dry-run
+  -d splitkaro.duckdns.org --agree-tos --register-unsafely-without-email --dry-run
 ```
 
 If that succeeds, run it again without `--dry-run`, then switch nginx over:
@@ -123,11 +168,12 @@ From here the `certbot` service renews it and nginx picks up the new one within 
 ## Check it
 
 ```bash
-curl -sI https://splitter.example.com/                    # 200, no certificate warning
-curl -s  https://splitter.example.com/api/public/ping     # {"status":"ok"}
-curl -s -o /dev/null -w '%{http_code}\n' https://splitter.example.com/api/me      # 401
-nc -zv -w3 splitter.example.com 3306                      # must fail
-nc -zv -w3 splitter.example.com 8080                      # must fail
+curl -sI https://splitkaro.duckdns.org/                    # 200, no certificate warning
+curl -s  https://splitkaro.duckdns.org/api/public/ping     # {"status":"ok"}
+curl -s -o /dev/null -w '%{http_code}\n' https://splitkaro.duckdns.org/api/me      # 401
+nc -zv -w3 splitkaro.duckdns.org 22                        # must fail
+nc -zv -w3 splitkaro.duckdns.org 3306                      # must fail
+nc -zv -w3 splitkaro.duckdns.org 8080                      # must fail
 ```
 
 Then sign in with Google in a browser and add an expense.
@@ -157,9 +203,19 @@ docker stats --no-stream                   # memory against each limit
 | Symptom | Usual cause |
 |---|---|
 | Google says `redirect_uri_mismatch` | The URI in Google Cloud console differs from `https://<DOMAIN>/login/oauth2/code/google` |
+| `TargetNotConnected` | The server is still starting, or its role lacks `AmazonSSMManagedInstanceCore` |
 | Every request is 502 | The backend is starting or crashing; read its log |
 | The connection closes with no response | The address used is not `DOMAIN` (an IP, or `www.`) |
 | Backend restarts in a loop | Out of memory, or `DB_PASSWORD` no longer matches the one MySQL was created with |
+
+## Moving to your own domain
+
+1. Add an `A` record from the new domain to the Elastic IP.
+2. Add the new redirect URI in Google Cloud console. Keep the old one until the move is done.
+3. Change `DOMAIN` in the server's `.env` and run `docker compose up -d`.
+4. Request a certificate for the new domain, as in "Once: the certificate".
+
+The data stays. Everyone signs in again, because cookies belong to the old address.
 
 ## Taking it down
 
