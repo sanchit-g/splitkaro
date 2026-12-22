@@ -1,0 +1,33 @@
+# Switched on by SPRING_PROFILES_ACTIVE=prod (set in the Dockerfile).
+# Only what differs from application.yml; secrets come from the environment as always.
+server:
+  # nginx terminates TLS, so the public scheme and host arrive in X-Forwarded-* headers.
+  # Without this Spring would build Google's redirect_uri as http://backend:8080/...
+  # Trusting them is safe only because nginx is the sole way in and overwrites them all.
+  forward-headers-strategy: framework
+  shutdown: graceful           # let requests in flight finish during a deploy
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        secure: true
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# No public map of the API.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

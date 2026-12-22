@@ -1,0 +1,87 @@
+# The browser's only way in. Serves the React build and passes API calls to Spring, so the
+# browser sees one origin: no CORS, and the session cookie can stay SameSite=Lax.
+
+server_tokens off;
+
+# Plain HTTP: answers Let's Encrypt's challenge, sends everything else to HTTPS.
+server {
+    listen 80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+    location / {
+        return 301 https://$http_host$request_uri;
+    }
+}
+
+# Any other hostname is dropped, so a forged Host never reaches Spring, which builds the
+# Google redirect address from it.
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 444;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:TLS:5m;
+
+    # Every request body here is a small piece of JSON.
+    client_max_body_size 64k;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    root /usr/share/nginx/html;
+    include /etc/nginx/security-headers.conf;
+
+    # /login itself is a React page; only Google's callback below it belongs to Spring.
+    location ~ ^/(api|oauth2|login/oauth2)/ {
+        # Looked up per request through Docker's DNS, so a recreated backend is found again
+        # without restarting nginx.
+        resolver 127.0.0.11 valid=10s;
+        set $backend http://backend:8080;
+        proxy_pass $backend;
+        proxy_http_version 1.1;
+        proxy_read_timeout 30s;
+        # Spring sends these too; one copy each, and nginx's applies to every response.
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header X-Content-Type-Options;
+
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Forwarded-Host  $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Replaced, not appended to: nothing in front of nginx is trusted to have set it.
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        # Spring trusts these as well, so a caller's own must not get through.
+        proxy_set_header Forwarded          "";
+        proxy_set_header X-Forwarded-Port   "";
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header X-Forwarded-Ssl    "";
+    }
+
+    # Vite puts a content hash in these names, so a given URL never changes.
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        include /etc/nginx/security-headers.conf;
+    }
+
+    # React owns every other path. index.html is always revalidated, or people would keep
+    # loading an old release.
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache";
+        include /etc/nginx/security-headers.conf;
+    }
+}

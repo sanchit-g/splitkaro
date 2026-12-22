@@ -17,7 +17,13 @@ npm run dev                                # :5173, proxies /api /oauth2 /login 
 npm test                                   # Vitest + Testing Library
 npm run lint && npm run build              # oxlint, tsc -b, vite build
 npm run generate:api                       # regenerate src/lib/api/schema.d.ts (backend must be running)
+
+# The production stack, on a laptop (https://localhost, self-signed certificate)
+DOMAIN=localhost docker compose -f docker-compose.prod.yml up --build --wait
+docker compose -f docker-compose.prod.yml down        # add -v to drop its database too
 ```
+
+Deploying: `docs/deploy-aws.md`.
 
 ## Module map
 
@@ -69,6 +75,12 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 - Schema is owned by Flyway; Hibernate runs with `ddl-auto: validate`. Never edit an applied migration.
 - MySQL: InnoDB, utf8mb4, `BIGINT` amounts, `DATETIME(6)` timestamps.
 - Errors: RFC 7807 `ProblemDetail`; never leak exception messages for unexpected errors.
+- Database too busy (lock wait 5 s, connection 5 s, transaction 10 s) is 503 + `Retry-After`,
+  never 409: the same request is worth sending again.
+- CORS is off on purpose (`CorsIT`); browser and API share one origin, via Vite in development
+  and nginx in production. New top-level backend paths must be added to both.
+- Production-only settings go in `application-prod.yml`. Never publish the backend's port there:
+  it trusts `X-Forwarded-*`, which only nginx may set.
 - Security: `/api/**` returns 401 (no redirects); CSRF via `XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header.
 - Secrets only via environment variables / repo-root `.env` (git-ignored, imported by
   `spring.config.import`). See `.env.example`. GOOGLE_CLIENT_ID/SECRET must be set for the
@@ -111,5 +123,6 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
 
 MVP phases: 0 foundation (done) · 1 domain core (done: Money, split strategies, DebtSimplifier) ·
 2 Google sign-in (done) · 3 groups & invites (done) ·
-4 expenses (done) · 5 balances & settle-up (done) · 6 activity feed (done) · 7 hardening (Dockerfiles, CORS, limits).
+4 expenses (done) · 5 balances & settle-up (done) · 6 activity feed (done) · 7 deployment (done: images,
+nginx + TLS, `prod` profile, lock timeouts; rate limiting and observability deferred).
 After MVP: DeepSeek natural-language entry via official OpenAI Java SDK behind `ExpenseParser`.

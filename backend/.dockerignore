@@ -1,0 +1,4 @@
+# Only the pom and the main sources are needed to build the jar.
+*
+!pom.xml
+!src/main

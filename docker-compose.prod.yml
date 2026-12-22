@@ -1,0 +1,90 @@
+# The whole app on one server. Sized for 2 GB of memory (EC2 t4g.small).
+# See docs/deploy-aws.md. Not the development file: that one is docker-compose.yml.
+
+# Its own project name, so it never shares the development database's volume.
+name: splitter-prod
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: splitter
+      MYSQL_USER: splitter
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF     # saves a large share of MySQL's memory on a small server
+    # No ports: only the backend can reach it.
+    networks: [data]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    mem_limit: 600m
+    healthcheck:
+      # Over TCP: while a new database is being set up, MySQL answers only on its socket.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u splitter -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    image: ${BACKEND_IMAGE:-splitter-backend}:${TAG:-latest}
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/splitter
+      DB_USERNAME: splitter
+      DB_PASSWORD: ${DB_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
+    # No ports: Spring trusts X-Forwarded-* headers, so nginx must be the only way in.
+    networks: [data, web]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    mem_limit: 900m
+    stop_grace_period: 30s           # longer than Spring's own 20 s shutdown window
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-splitter-frontend}:${TAG:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+    mem_limit: 64m
+
+  # Renews the certificate; the frontend notices within the hour. The first one is requested
+  # by hand, once (see docs/deploy-aws.md). Not started without the profile, so running the
+  # stack on a laptop needs neither a domain nor Let's Encrypt.
+  certbot:
+    image: certbot/certbot:v5.12.1
+    profiles: [tls]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $$!; done"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/certbot
+    mem_limit: 128m
+
+networks:
+  data:
+    internal: true                   # MySQL has no route to or from the internet
+  web:
+
+volumes:
+  mysql-data:
+  letsencrypt:
+  acme:
