@@ -115,6 +115,10 @@ Follow best design principles wherever possible and apply SOLID pragmatically:
   `ActivityJsonMapper` and `ActivityAssembler` then fail to compile until handled. Stored JSON field names
   are written by hand there: never rename one without migrating existing rows.
 - Tests: domain test-first with plain JUnit; API via Testcontainers ITs. Playwright is out of scope for now.
+- Web response records need names unique across the whole API: OpenAPI keys types by simple name, so
+  a clash silently drops one (and the frontend's generated types with it).
+- Frontend money: strings from the API, whole paise for hints (`lib/money.ts`); the server computes
+  shares. Editing an expense sends the version it was opened with, never a refreshed one.
 - Frontend: server state in TanStack Query, forms with React Hook Form + Zod, styling with Tailwind.
 - Vite proxies only what Spring owns: `/api`, `/oauth2`, `/login/oauth2`, `/v3/api-docs`,
   with changeOrigin false so Spring builds the Google redirect_uri against :5173. Never

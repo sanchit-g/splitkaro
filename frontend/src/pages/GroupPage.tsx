@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '@/features/auth/AppHeader'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
+import { BalancesSection } from '@/features/balances/BalancesSection'
+import { ExpensesSection } from '@/features/expenses/ExpensesSection'
+import { peopleOf } from '@/features/groups/people'
 import { inviteUrl, useIssueInviteLink, useRevokeInvite } from '@/features/groups/useInvite'
 import { useGroup, useLeaveGroup, useRemoveMember } from '@/features/groups/useGroups'
 
@@ -60,14 +63,28 @@ export function GroupPage() {
     )
   }
 
+  const people = peopleOf(group.members, user?.id)
+
   return (
     <Shell>
       <section className="space-y-2">
         <Link to="/groups" className="text-sm text-gray-500 underline">
           ← Your groups
         </Link>
-        <h2 className="text-xl font-semibold">{group.name}</h2>
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="text-xl font-semibold">{group.name}</h2>
+          <Link to={`/groups/${groupId}/activity`} className="text-sm underline">
+            Activity
+          </Link>
+        </div>
       </section>
+
+      {user?.id !== undefined && (
+        <>
+          <BalancesSection groupId={groupId} people={people} me={user.id} />
+          <ExpensesSection groupId={groupId} people={people} me={user.id} />
+        </>
+      )}
 
       <section className="space-y-3">
         <h3 className="text-sm font-medium tracking-wide text-gray-500 uppercase">Members</h3>

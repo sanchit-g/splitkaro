@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+    "/api/groups/{groupId}/expenses/{expenseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One expense */
+        get: operations["get"];
+        /**
+         * Replace an expense
+         * @description Send the whole expense and the version you read. Answers 409 if someone else changed it first.
+         */
+        put: operations["replace"];
+        post?: never;
+        /**
+         * Delete an expense
+         * @description Kept as history; it stops counting and showing.
+         */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invites/{token}/accept": {
         parameters: {
             query?: never;
@@ -66,6 +91,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{groupId}/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the group's settlements, newest first */
+        get: operations["list_1"];
+        put?: never;
+        /**
+         * Record a repayment
+         * @description Not capped at what is owed: paying more flips who owes whom.
+         */
+        post: operations["record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{groupId}/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of the group's expenses, newest first
+         * @description Pass the previous page's nextCursor as `after` to continue; it is null on the last page.
+         */
+        get: operations["list_2"];
+        put?: never;
+        /**
+         * Record an expense
+         * @description Shares are worked out by the server from the split type and participant values.
+         */
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{id}": {
         parameters: {
             query?: never;
@@ -77,7 +147,7 @@ export interface paths {
          * One group, with its members
          * @description Answers 404 when the group does not exist or the caller is not in it.
          */
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -88,6 +158,22 @@ export interface paths {
          * @description Only the creator may rename it.
          */
         patch: operations["rename"];
+        trace?: never;
+    };
+    "/api/public/tmp-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["in"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/public/ping": {
@@ -146,6 +232,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{groupId}/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Balances and the settle-up plan
+         * @description Both from one read, so the payments always match the balances. Payments are simplified: the fewest transfers the greedy method finds, at most n−1.
+         */
+        get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{groupId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One group's history, newest first
+         * @description Members only; 404 otherwise.
+         */
+        get: operations["forGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything across the groups I am in, newest first */
+        get: operations["forMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{id}/members/{userId}": {
         parameters: {
             query?: never;
@@ -186,6 +329,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{groupId}/settlements/{settlementId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a mistaken settlement
+         * @description Kept as history; it stops counting.
+         */
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logout": {
         parameters: {
             query?: never;
@@ -210,6 +373,49 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ParticipantRequest: {
+            /** Format: int64 */
+            userId: number;
+            value?: string;
+        };
+        ReplaceExpenseRequest: {
+            /** Format: int64 */
+            version: number;
+            description: string;
+            amount: string;
+            /** Format: int64 */
+            paidBy: number;
+            /** @enum {string} */
+            splitType: "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
+            participants: components["schemas"]["ParticipantRequest"][];
+        };
+        ExpenseResponse: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            groupId?: number;
+            description?: string;
+            amount?: string;
+            /** Format: int64 */
+            paidBy?: number;
+            /** @enum {string} */
+            splitType?: "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
+            shares?: components["schemas"]["ShareResponse"][];
+            /** Format: int64 */
+            createdBy?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ShareResponse: {
+            /** Format: int64 */
+            userId?: number;
+            value?: string;
+            amount?: string;
+        };
         GroupResponse: {
             /** Format: int64 */
             id?: number;
@@ -232,6 +438,37 @@ export interface components {
         };
         InviteLinkResponse: {
             token?: string;
+        };
+        RecordSettlementRequest: {
+            /** Format: int64 */
+            fromUserId: number;
+            /** Format: int64 */
+            toUserId: number;
+            amount: string;
+        };
+        SettlementResponse: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            groupId?: number;
+            /** Format: int64 */
+            fromUserId?: number;
+            /** Format: int64 */
+            toUserId?: number;
+            amount?: string;
+            /** Format: int64 */
+            recordedBy?: number;
+            /** Format: date-time */
+            recordedAt?: string;
+        };
+        CreateExpenseRequest: {
+            description: string;
+            amount: string;
+            /** Format: int64 */
+            paidBy: number;
+            /** @enum {string} */
+            splitType: "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
+            participants: components["schemas"]["ParticipantRequest"][];
         };
         RenameGroupRequest: {
             name: string;
@@ -260,6 +497,90 @@ export interface components {
             /** Format: int32 */
             memberCount?: number;
         };
+        SettlementPageResponse: {
+            items?: components["schemas"]["SettlementResponse"][];
+            nextCursor?: string;
+        };
+        ExpensePageResponse: {
+            items?: components["schemas"]["ExpenseResponse"][];
+            nextCursor?: string;
+        };
+        BalanceResponse: {
+            /** Format: int64 */
+            userId?: number;
+            net?: string;
+            member?: boolean;
+        };
+        GroupBalancesResponse: {
+            balances?: components["schemas"]["BalanceResponse"][];
+            payments?: components["schemas"]["PaymentResponse"][];
+        };
+        PaymentResponse: {
+            /** Format: int64 */
+            fromUserId?: number;
+            /** Format: int64 */
+            toUserId?: number;
+            amount?: string;
+        };
+        ActivityPageResponse: {
+            items?: components["schemas"]["ActivityResponse"][];
+            nextCursor?: string;
+        };
+        ActivityResponse: {
+            /** Format: int64 */
+            id?: number;
+            type?: string;
+            /** Format: int64 */
+            groupId?: number;
+            groupName?: string;
+            actor?: components["schemas"]["UserRef"];
+            /** Format: date-time */
+            at?: string;
+            details?: components["schemas"]["DetailsResponse"];
+        };
+        DetailsResponse: components["schemas"]["GroupCreatedResponse"] | components["schemas"]["GroupRenamedResponse"] | components["schemas"]["NoDetailsResponse"] | components["schemas"]["MemberRemovedResponse"] | components["schemas"]["ExpenseEventResponse"] | components["schemas"]["ExpenseUpdatedResponse"] | components["schemas"]["SettlementEventResponse"];
+        ExpenseEventResponse: {
+            /** Format: int64 */
+            expenseId?: number;
+            expense?: components["schemas"]["ExpenseSummaryResponse"];
+        };
+        ExpenseSummaryResponse: {
+            description?: string;
+            amount?: string;
+            paidBy?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            splitType?: "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
+        };
+        ExpenseUpdatedResponse: {
+            /** Format: int64 */
+            expenseId?: number;
+            before?: components["schemas"]["ExpenseSummaryResponse"];
+            after?: components["schemas"]["ExpenseSummaryResponse"];
+            sharesChanged?: boolean;
+        };
+        GroupCreatedResponse: {
+            name?: string;
+        };
+        GroupRenamedResponse: {
+            from?: string;
+            to?: string;
+        };
+        MemberRemovedResponse: {
+            member?: components["schemas"]["UserRef"];
+        };
+        NoDetailsResponse: unknown;
+        SettlementEventResponse: {
+            /** Format: int64 */
+            settlementId?: number;
+            from?: components["schemas"]["UserRef"];
+            to?: components["schemas"]["UserRef"];
+            amount?: string;
+        };
+        UserRef: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -269,6 +590,77 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+                expenseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ExpenseResponse"];
+                };
+            };
+        };
+    };
+    replace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+                expenseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ExpenseResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+                expenseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     accept: {
         parameters: {
             query?: never;
@@ -377,7 +769,109 @@ export interface operations {
             };
         };
     };
-    get: {
+    list_1: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SettlementPageResponse"];
+                };
+            };
+        };
+    };
+    record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSettlementRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SettlementResponse"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ExpensePageResponse"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ExpenseResponse"];
+                };
+            };
+        };
+    };
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -422,6 +916,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["GroupResponse"];
                 };
+            };
+        };
+    };
+    in: {
+        parameters: {
+            query: {
+                as: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -487,6 +1001,76 @@ export interface operations {
             };
         };
     };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GroupBalancesResponse"];
+                };
+            };
+        };
+    };
+    forGroup: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivityPageResponse"];
+                };
+            };
+        };
+    };
+    forMe: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivityPageResponse"];
+                };
+            };
+        };
+    };
     remove: {
         parameters: {
             query?: never;
@@ -514,6 +1098,27 @@ export interface operations {
             header?: never;
             path: {
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: number;
+                settlementId: number;
             };
             cookie?: never;
         };

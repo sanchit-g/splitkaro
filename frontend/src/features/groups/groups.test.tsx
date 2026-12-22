@@ -10,6 +10,7 @@ import { GroupsPage } from '@/pages/GroupsPage'
 import { HomePage } from '@/pages/HomePage'
 import { JoinPage } from '@/pages/JoinPage'
 import { LoginPage } from '@/pages/LoginPage'
+import { nothingYet, stubApi as stubRoutes, type Handler } from '@/test/api'
 
 const ASHA = { id: 1, name: 'Asha Sharma', email: 'asha@example.test', avatarUrl: null }
 const RAVI = { id: 2, name: 'Ravi Kumar', email: 'ravi@example.test', avatarUrl: null }
@@ -24,24 +25,8 @@ const GOA = {
   ],
 }
 
-type Handler = (url: string, method: string, body: string) => Response | undefined
-
-/** Answers calls by route, so a test says what the server does rather than what was called. */
-function stubApi(...handlers: Handler[]) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: Request | string, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.url
-      const method = (typeof input === 'string' ? init?.method : input.method) ?? 'GET'
-      const body = typeof input === 'string' ? '' : await input.clone().text()
-      for (const handler of handlers) {
-        const response = handler(url, method, body)
-        if (response) return response
-      }
-      return new Response(null, { status: 404 })
-    }),
-  )
-}
+/** These tests are about people, so every group here is one with no money in it. */
+const stubApi = (...handlers: Handler[]) => stubRoutes(nothingYet, ...handlers)
 
 const signedIn: Handler = (url) => (url.includes('/api/me') ? Response.json(ASHA) : undefined)
 const signedOut: Handler = (url) =>

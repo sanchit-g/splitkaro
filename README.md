@@ -9,6 +9,8 @@ Built with **Java 21, Spring Boot 4, MySQL 8.4 and React**. The backend is the f
 never loses a paisa, rules that hold when requests race each other, and business logic with no
 framework in it.
 
+![A group in SplitKaro: balances, suggested payments and expenses](docs/screenshot.png)
+
 ## What it does
 
 Asha pays ₹100 for dinner for three. Bharat pays ₹60 for a taxi for himself and Chetan. This is the
@@ -32,13 +34,12 @@ API's answer to `GET /api/groups/1/balances`:
 pays Bharat: his taxi debt is folded into one payment to Asha. And if Chetan tries to leave now, the
 answer is `409`: *"user#3 still owes ₹63.33 in group#1; settle up first"*.
 
-| Feature | API | Web screens |
-|---|---|---|
-| Google sign-in | ✅ | ✅ |
-| Groups, members, invite links | ✅ | ✅ |
-| Expenses, split equally, by exact amounts, by percentage or by shares | ✅ | Not yet |
-| Balances, suggested payments, recording settlements | ✅ | Not yet |
-| Activity feed, per group and across groups | ✅ | Not yet |
+You can:
+
+- sign in with Google, create groups, and invite people with a link
+- add, edit and delete expenses, split equally, by exact amounts, by percentage or by shares
+- see balances and suggested payments, and record money paid back
+- follow an activity feed, per group and across all your groups
 
 ## Architecture
 
@@ -110,7 +111,7 @@ cd backend && ./mvnw verify   # unit, architecture and integration tests (needs 
 cd frontend && npm test
 ```
 
-There are 486 backend tests. 412 run without Docker; the other 74 use a real MySQL 8.4 in
+There are 487 backend tests. 412 run without Docker; the other 75 use a real MySQL 8.4 in
 Testcontainers, and cover races between requests, lock timeouts and the production Docker image.
 
 ## Deployment
@@ -121,7 +122,6 @@ setting it up on AWS.
 
 ## Not built yet
 
-- Web screens for expenses, balances and the activity feed
 - Rate limiting, metrics and structured logs
 - More than one backend instance: sessions are in memory, and would move to Redis first
 - Currencies other than INR

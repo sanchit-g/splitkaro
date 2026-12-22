@@ -15,12 +15,15 @@ const ASHA = {
   avatarUrl: 'https://example.test/asha.png',
 }
 
+const noActivity = () => Response.json({ items: [], nextCursor: null })
+
 function respondToMe(status: number, body?: unknown) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      status === 200 ? Response.json(body) : new Response(null, { status }),
-    ),
+    vi.fn(async (request: Request) => {
+      if (status !== 200) return new Response(null, { status })
+      return request.url.includes('/api/activity') ? noActivity() : Response.json(body)
+    }),
   )
 }
 
@@ -112,6 +115,7 @@ describe('signing out', () => {
           signedIn = false
           return new Response(null, { status: 204 })
         }
+        if (url.includes('/api/activity')) return noActivity()
         return signedIn ? Response.json(ASHA) : new Response(null, { status: 401 })
       }),
     )
@@ -134,6 +138,7 @@ describe('sign-out that fails', () => {
       vi.fn(async (input: Request | string) => {
         const url = typeof input === 'string' ? input : input.url
         if (url.includes('/api/logout')) return new Response(null, { status: 503 })
+        if (url.includes('/api/activity')) return noActivity()
         return Response.json(ASHA)
       }),
     )

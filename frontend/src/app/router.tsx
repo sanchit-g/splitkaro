@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { GroupActivityPage } from '@/pages/GroupActivityPage'
 import { GroupPage } from '@/pages/GroupPage'
 import { GroupsPage } from '@/pages/GroupsPage'
 import { HomePage } from '@/pages/HomePage'
@@ -31,6 +32,14 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <GroupPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/groups/:id/activity',
+    element: (
+      <RequireAuth>
+        <GroupActivityPage />
       </RequireAuth>
     ),
   },
