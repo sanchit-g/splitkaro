@@ -20,7 +20,7 @@ npm run generate:api                       # regenerate src/lib/api/schema.d.ts 
 
 # The production stack, on a laptop (https://localhost, self-signed certificate)
 DOMAIN=localhost docker compose -f docker-compose.prod.yml up --build --wait
-docker compose -f docker-compose.prod.yml down        # add -v to drop its database too
+DOMAIN=localhost docker compose -f docker-compose.prod.yml down    # -v drops its database too
 ```
 
 Deploying: `docs/deploy-aws.md`.
